@@ -1,0 +1,2202 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Method Machine Studio</title>
+<style>
+/* Layout: app shell. Left navigation rail, top bar with approvals count, one working pane, sticky draft bar when a change is uncommitted. Single dark theme by design. */
+:root{
+  --ink:#04060a;        /* black base */
+  --navy:#0a1120;       /* app ground */
+  --panel:#0e1728;      /* surfaces */
+  --panel-2:#13203a;    /* raised */
+  --line:#1d2b44;       /* hairlines */
+  --plat:#dde2ea;       /* platinum text */
+  --muted:#93a0b4;
+  --dim:#5f6c82;
+  --accent:#5b8ff0;     /* the one blue */
+  --accent-soft:rgba(91,143,240,.14);
+  --ok:#62b58f; --warn:#d6a85c; --bad:#e26a6a; --bad-soft:rgba(226,106,106,.12);
+  /* stripboard convention, muted for dark ground */
+  --s-int-day:#c9ced8; --s-ext-day:#d3bd78; --s-int-night:#4f76c8; --s-ext-night:#3f977d;
+  --f-ui: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --f-script: "Courier Prime", "Courier New", Courier, ui-monospace, monospace;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--navy);color:var(--plat);font:14px/1.5 var(--f-ui);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .dim{color:var(--dim)}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:22px} h2{font-size:15px} h3{font-size:13px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
+
+/* shell */
+.app{display:grid;grid-template-columns:216px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr);height:100%}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:var(--ink);border-bottom:1px solid var(--line);min-width:0}
+.brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.brand b{font-size:15px;letter-spacing:.32em;font-weight:700}
+.brand span{font-size:12px;color:var(--dim)}
+.proj{display:flex;align-items:center;gap:8px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.proj b{color:var(--plat);letter-spacing:.08em}
+.spacer{flex:1}
+.proto{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);border:1px dashed rgba(214,168,92,.6);padding:4px 9px;border-radius:4px;white-space:nowrap}
+.appr-btn{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.appr-btn:hover{border-color:var(--accent)}
+.count{min-width:22px;text-align:center;border-radius:10px;padding:0 7px;background:var(--accent);color:#041027;font-weight:700;font-family:var(--f-mono);font-size:12px}
+.count.zero{background:var(--line);color:var(--muted)}
+
+.rail{background:var(--ink);border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.rail a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:13px}
+.rail a:hover{color:var(--plat);background:var(--panel)}
+.rail a.on{color:var(--plat);background:var(--panel-2);box-shadow:inset 2px 0 0 var(--accent)}
+.rail .ix{font-family:var(--f-mono);font-size:11px;color:var(--dim);width:18px}
+.rail .badge{margin-left:auto;font-family:var(--f-mono);font-size:11px;color:var(--accent)}
+.rail .foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);font-size:11px;color:var(--dim);line-height:1.6}
+
+main{overflow:auto;min-width:0;position:relative}
+.pane{padding-block:24px 110px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1280px}
+@media(min-width:900px){.pane{padding-left:32px;padding-right:32px}}
+.head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.head p{margin:4px 0 0;color:var(--muted);max-width:68ch}
+
+/* surfaces */
+.grid{display:grid;gap:16px}
+.g-cc{grid-template-columns:repeat(12,minmax(0,1fr))}
+.span-3{grid-column:span 3}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-12{grid-column:span 12}
+@media(max-width:1100px){.span-3,.span-4,.span-5,.span-6,.span-7,.span-8{grid-column:span 12}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.card-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.card-h .link{margin-left:auto}
+.link{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font-size:12px}
+.link:hover{text-decoration:underline}
+.big{font-family:var(--f-mono);font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kpi .eyebrow{margin-bottom:4px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:rgba(98,181,143,.4)}
+.pill.warn{color:var(--warn);border-color:rgba(214,168,92,.45)}
+.pill.bad{color:var(--bad);border-color:rgba(226,106,106,.5);background:var(--bad-soft)}
+.pill.acc{color:var(--accent);border-color:rgba(91,143,240,.45)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.total td{border-bottom:0;border-top:1px solid var(--muted);font-weight:600}
+.scroll-x{overflow-x:auto}
+.pos{color:var(--bad)} .neg{color:var(--ok)}
+
+.btn{border:1px solid var(--line);background:var(--panel-2);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#041027;font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:rgba(226,106,106,.45)}
+.btn[disabled],.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;filter:none}
+.btn.sm{padding:4px 9px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=number],input[type=text],select,textarea{background:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input[type=number]{width:96px;font-family:var(--f-mono);text-align:right}
+
+/* bars */
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar-row{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:12px}
+.bar-track{position:relative;height:14px;background:rgba(255,255,255,.03);border-radius:3px}
+.bar-b{position:absolute;inset:0 auto 0 0;border:1px solid rgba(221,226,234,.35);border-radius:3px}
+.bar-a{position:absolute;top:3px;bottom:3px;left:0;background:var(--accent);border-radius:2px}
+.legend{display:flex;gap:16px;font-size:11px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:14px;height:8px;margin-right:6px;vertical-align:middle;border-radius:2px}
+
+/* slate */
+.slate{display:flex;flex-direction:column}
+.slate-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.slate-row:last-child{border-bottom:0}
+.slate-row b{letter-spacing:.06em}
+.stages{display:flex;gap:3px;grid-column:1/-1}
+.stages span{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.stages span.done{background:var(--muted)} .stages span.cur{background:var(--accent)}
+
+/* script */
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+@media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
+textarea.script{width:100%;min-height:520px;resize:vertical;font:13px/1.55 var(--f-script);background:#0b0f17;color:#e9ecf1;padding:16px}
+.scene{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel)}
+.scene + .scene{margin-top:10px}
+.scene-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scn{font-family:var(--f-mono);font-size:12px;color:var(--plat);background:var(--ink);border:1px solid var(--line);border-radius:4px;padding:1px 7px}
+.tagrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.tagrow .lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);width:62px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:4px;border:1px solid var(--line);background:var(--panel-2)}
+.chip.prop{border-style:dashed;border-color:rgba(91,143,240,.55);background:var(--accent-soft)}
+.chip button{background:none;border:0;padding:0;color:var(--muted);cursor:pointer;font-size:13px;line-height:1}
+.chip button:hover{color:var(--bad)}
+.chip.c-cast{} .chip.c-loc{font-family:var(--f-mono);font-size:11px}
+.addtag{width:110px;font-size:12px;padding:2px 6px}
+.state-banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);margin-bottom:12px}
+.state-banner.proposed{border-color:rgba(91,143,240,.5);background:var(--accent-soft)}
+
+/* stripboard */
+.board{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--ink)}
+.day{min-height:44px;padding:6px;display:flex;flex-direction:column;gap:4px;transition:background .12s}
+.day.over{background:var(--accent-soft)}
+.dayband{display:flex;gap:12px;align-items:center;padding:7px 12px;background:#000;border-top:1px solid #2a3650;border-bottom:1px solid #2a3650;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--plat)}
+.dayband .muted{text-transform:none;letter-spacing:0}
+.strip{display:grid;grid-template-columns:8px 48px 46px minmax(0,1fr) 54px 58px minmax(70px,auto) auto;align-items:center;gap:10px;padding:7px 10px 7px 0;border-radius:4px;background:var(--panel);border:1px solid var(--line);cursor:grab;font-size:13px}
+.strip:active{cursor:grabbing}
+.strip.dragging{opacity:.35}
+.strip .sw{align-self:stretch;border-radius:4px 0 0 4px}
+.strip.int-day .sw{background:var(--s-int-day)} .strip.ext-day .sw{background:var(--s-ext-day)}
+.strip.int-night .sw{background:var(--s-int-night)} .strip.ext-night .sw{background:var(--s-ext-night)}
+.strip.night{background:#0c1424}
+.strip .loc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
+.strip select{font-size:11px;padding:2px 4px}
+.newday{margin:6px;padding:14px;border:1px dashed var(--line);border-radius:6px;text-align:center;color:var(--dim);font-size:12px}
+.newday.over{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.keyrow{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.keyrow i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+@media(max-width:760px){
+  .strip{grid-template-columns:6px 40px minmax(0,1fr) 50px;row-gap:4px}
+  .strip .hide-sm{display:none}
+}
+
+/* approvals */
+.prop-card{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.prop-card + .prop-card{margin-top:14px}
+.prop-card.blocked{border-color:rgba(226,106,106,.55)}
+.prop-top{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;flex-wrap:wrap}
+.agent{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.agent .av{width:26px;height:26px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--f-mono);font-size:10px;color:var(--accent)}
+.prop-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+@media(max-width:900px){.prop-body{grid-template-columns:minmax(0,1fr)}}
+.prop-body > div{padding:12px 16px;min-width:0}
+.prop-body > div + div{border-left:1px solid var(--line)}
+@media(max-width:900px){.prop-body > div + div{border-left:0;border-top:1px solid var(--line)}}
+.changes{margin:6px 0 0;padding-left:18px;color:var(--plat)}
+.changes li{margin:3px 0}
+.impact td{padding:5px 8px;font-size:12px}
+.prop-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-top:1px solid var(--line);background:rgba(0,0,0,.18)}
+.blockbar{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;background:var(--bad-soft);border-top:1px solid rgba(226,106,106,.45);color:#f3c4c4}
+.blockbar b{color:var(--bad);letter-spacing:.08em;font-size:12px}
+.lock{flex:none;width:28px;height:28px;border-radius:6px;border:1px solid rgba(226,106,106,.6);display:grid;place-items:center;color:var(--bad);font-family:var(--f-mono);font-weight:700}
+.reject-box{padding:12px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.reject-box textarea{width:100%;min-height:64px}
+.err{color:var(--bad);font-size:12px}
+.edit-box{padding:12px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;background:var(--panel-2)}
+.consent-row td{vertical-align:middle}
+.blocked-note{margin-top:8px;padding:10px 12px;border:1px solid rgba(226,106,106,.5);background:var(--bad-soft);border-radius:6px;color:#f3c4c4;font-size:12px}
+.blocked-note b{color:var(--bad)}
+.log li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.log{list-style:none;margin:0;padding:0}
+.log .t{font-family:var(--f-mono);color:var(--dim)}
+
+/* agent ops */
+.console textarea{width:100%;resize:vertical;font-size:15px;padding:10px 12px;line-height:1.45}
+.sugg-row{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.sugg{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;text-align:left}
+.sugg:hover:not([disabled]){border-color:var(--accent);color:var(--plat)}
+.sugg[disabled]{opacity:.4;cursor:not-allowed}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer}
+.switch input{accent-color:var(--accent);width:16px;height:16px}
+.goal-line{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--ink);margin-bottom:12px}
+.goal-line .eyebrow{margin-right:8px}
+.trace{list-style:none;margin:0;padding:0;border-left:1px solid var(--line);margin-left:12px}
+.tr{display:grid;grid-template-columns:190px 78px minmax(0,1fr);gap:10px;align-items:baseline;padding:7px 0 7px 14px;position:relative;font-size:13px}
+.tr::before{content:"";position:absolute;left:-4px;top:13px;width:7px;height:7px;border-radius:50%;background:var(--line)}
+.tr-who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;min-width:0}
+.tr-who span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-kind{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.tr-body{min-width:0;overflow-wrap:anywhere}
+.tr-tool::before{background:var(--accent)} .tr-tool .tr-kind{color:var(--accent)}
+.tr-obs .tr-body{color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.tr-guard::before{background:var(--bad)} .tr-guard .tr-kind,.tr-guard .tr-body{color:var(--bad)}
+.tr-error::before{background:var(--warn)} .tr-error .tr-kind,.tr-error .tr-body{color:var(--warn)}
+.tr-proposal::before{background:var(--ok)} .tr-proposal .tr-kind,.tr-proposal .tr-body{color:var(--ok)}
+.tr-done::before{background:var(--plat)} .tr-done .tr-body{font-weight:600}
+.av{flex:none;width:24px;height:24px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);display:inline-grid;place-items:center;font-family:var(--f-mono);font-size:10px;color:var(--accent)}
+.narr{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--ink)}
+.narr-text{white-space:pre-wrap;margin-top:6px;color:var(--plat);font-size:13px}
+.agents{list-style:none;margin:0;padding:0}
+.agents li{padding:10px 0;border-bottom:1px solid var(--line)}
+.agents li:last-child{border-bottom:0}
+.toolset{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.toolset span{font-size:10px;padding:1px 6px;border:1px solid var(--line);border-radius:3px;color:var(--dim)}
+.guards{margin:0;padding-left:18px;color:var(--muted);font-size:12px;display:flex;flex-direction:column;gap:6px}
+.dot.pulse{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media(max-width:760px){.tr{grid-template-columns:minmax(0,1fr);gap:2px}.tr-who{order:0}}
+
+/* intake */
+.dropzone{border:1.5px dashed #2d3f60;background:linear-gradient(180deg,var(--panel),var(--navy));transition:border-color .15s, background .15s}
+.dropzone.over{border-color:var(--accent);background:var(--accent-soft)}
+.dz-inner{display:flex;gap:16px;align-items:center}
+.dz-mark{flex:none;width:52px;height:52px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;font-size:24px;color:var(--accent);background:var(--ink)}
+label.btn{display:inline-flex;align-items:center}
+.big-btn{padding:9px 16px;font-size:14px}
+.fgroup + .fgroup{margin-top:14px}
+.flist{list-style:none;margin:6px 0 0;padding:0}
+.frow{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto 24px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.frow select{font-size:12px;max-width:180px}
+.thumb{width:56px;height:32px;object-fit:cover;border-radius:3px;border:1px solid var(--line);display:block}
+.thumb.sm{width:44px;height:25px}
+.ficon{width:56px;height:32px;border-radius:3px;border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--muted);background:var(--ink)}
+.ficon.sm{width:44px;height:25px}
+.fmeta{min-width:0}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chipx{background:none;border:0;color:var(--dim);cursor:pointer;font-size:16px}.chipx:hover{color:var(--bad)}
+.warnt{color:var(--warn)}
+.stages-run{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.stages-run li{display:grid;grid-template-columns:22px 150px minmax(0,1fr);gap:8px;padding:5px 0;font-size:13px;color:var(--dim)}
+.stages-run li.ok{color:var(--plat)} .stages-run li.ok .mark{color:var(--ok)} .stages-run li.cur{color:var(--accent)}
+.stages-run .what{color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;color:var(--muted);cursor:pointer;white-space:nowrap;font-size:13px}
+.tab.on{color:var(--plat);border-bottom-color:var(--accent)}
+.thumbs{display:flex;gap:4px;flex-wrap:wrap}
+.elgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.elcat{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--ink)}
+.elcat ul{list-style:none;margin:6px 0 0;padding:0}
+.elcat li{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0}
+.elcat li .mono{font-size:11px;text-align:right}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.gcard{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--ink)}
+.gcard img,.gcard video{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;max-width:100%}
+.gcard figcaption{padding:8px 10px}
+.flags{list-style:none;margin:0;padding:0}
+.flags li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.plats{list-style:none;margin:0;padding:0}
+.plats li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.linked{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--ink)}
+table.mini td{padding:6px 4px;font-size:12px}
+table.mini td:first-child{color:var(--plat);white-space:nowrap}
+table.mini td:last-child{color:var(--muted)}
+@media(max-width:760px){.frow{grid-template-columns:44px minmax(0,1fr) 24px}.frow select{grid-column:2}.stages-run li{grid-template-columns:22px minmax(0,1fr)}.stages-run .what{grid-column:2}}
+
+/* draft bar */
+.draftbar{position:fixed;left:216px;right:0;bottom:0;z-index:20;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 24px calc(12px + env(safe-area-inset-bottom,0px));padding-right:max(24px,env(safe-area-inset-right,0px));background:rgba(4,6,10,.96);border-top:1px solid var(--accent);backdrop-filter:blur(6px)}
+.draftbar .eyebrow{color:var(--accent)}
+.delta{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.toast{position:fixed;right:max(20px,env(safe-area-inset-right,0px));top:calc(70px + env(safe-area-inset-top,0px));z-index:30;background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--accent);padding:10px 14px;border-radius:6px;max-width:360px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.bad{border-left-color:var(--bad)}
+
+@media(max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  .top{flex-wrap:wrap;padding-block:10px;gap:10px}
+  .brand span,.proj{display:none}
+  .rail{flex-direction:row;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .rail a{flex:none;padding:7px 10px}
+  .rail .foot{display:none}
+  .draftbar{left:0;padding-left:max(16px,env(safe-area-inset-left,0px))}
+  .bar-row{grid-template-columns:96px minmax(0,1fr) 80px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* subscription */
+.plan-btn{display:flex;align-items:center;gap:8px;background:transparent;border:1px solid rgba(91,143,240,.45);color:var(--accent);border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap;font-size:12px}
+.plan-btn:hover{background:var(--accent-soft)}
+.price-card{background:var(--panel);border:1px solid rgba(91,143,240,.5);border-radius:12px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.price{display:flex;align-items:baseline;gap:6px;margin:10px 0 2px}
+.price b{font-family:var(--f-mono);font-size:44px;letter-spacing:-.03em;font-weight:600}
+.price span{color:var(--muted)}
+.incl{list-style:none;margin:16px 0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.incl li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}
+.incl li::before{content:"✓";color:var(--ok);font-weight:700}
+.btn.wide{width:100%;padding:12px 16px;font-size:15px;justify-content:center;display:flex}
+.fine{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.5}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><b>MMS</b><span>Method Machine Studio</span></div>
+    <div class="proj">Project <b>LOW TIDE</b> · Pre-production</div>
+    <div class="spacer"></div>
+    <span class="proto" title="All names, figures and rates on this page are invented sample data.">Prototype · sample data</span>
+    <button class="plan-btn" id="planBtn" data-go="billing" aria-label="Open plan and billing">Studio · $99/mo</button>
+    <button class="appr-btn" id="topAppr" data-go="approvals" aria-label="Open approvals">Approvals <span class="count" id="topCount">0</span></button>
+  </header>
+  <nav class="rail" id="rail" aria-label="Screens"></nav>
+  <main id="main"><div class="pane" id="pane"></div></main>
+</div>
+<div id="draftbar" class="draftbar" hidden></div>
+<div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------------- constants (all sample, illustrative only) ---------------- */
+const TODAY = '2026-11-28';
+const RATES = {
+  crewDay: 14000, equipDay: 4500, nightDay: 3000, propEach: 150, post: 38000,
+  replicaEach: 8000, uncastRate: 900, locDefault: 1500,
+  loc: {'HARBOR OFFICE':1500,'NORTH PIER':2500,"MARA'S KITCHEN":1200,'HARBOR ROAD':1800}
+};
+const ACCOUNTS = [
+  ['cast','Cast (above the line)'],['crew','Crew labor'],['equip','Camera, grip & electric'],
+  ['loc','Locations'],['props','Art dept, props & vehicles'],['post','Post-production'],
+  ['vfx','Digital replica & VFX'],['cont','Contingency']
+];
+const ACTUALS = {cast:4800, crew:21000, equip:6200, loc:3900, props:1350, post:0, vfx:0, cont:0};
+const SCREENS = [
+  ['command','Command Center'],['intake','Intake'],['agents','Agent Ops'],['script','Script & Breakdown'],['schedule','Schedule'],
+  ['budget','Budget'],['approvals','Approvals & Consent'],['billing','Plan & Billing']
+];
+/* subscription: one plan, $99 per month */
+const PLAN = {name:'Studio', price:99, interval:'month', agentAllowance:25, projects:3};
+/* The server only sends this page to signed-in accounts with an active subscription, and fills in ME. */
+const ME = /*__MMS_ME__*/null || {email:'', subscription_status:'active', active:true, current_period_end:null, cancel_at_period_end:false, has_billing:false};
+const fmtDate = t => t ? new Date(t*1000).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}) : '—';
+async function postJSON(path){ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'}); let d={}; try{ d=await r.json(); }catch(e){} if(!r.ok) throw new Error(d.error||'Request failed'); return d; }
+
+const SAMPLE_SCRIPT = `FADE IN:
+
+INT. HARBOR OFFICE - NIGHT
+
+Rain against the glass. MARA (40s), the harbor master, sorts shipping manifests under a desk lamp.
+
+JONAH (30s) enters, soaked, holding an envelope.
+
+JONAH
+They found the boat.
+
+MARA
+Whose?
+
+JONAH
+Ours.
+
+EXT. NORTH PIER - NIGHT
+
+Wind. Floodlights. A rowboat knocks against the pilings. MARA sweeps a flashlight across the hull.
+
+MARA
+Nobody takes a boat out in this.
+
+INT. MARA'S KITCHEN - DAY
+
+ELI (12) eats cereal. A radio murmurs the weather. MARA comes in, still in her coat, and drops her keys on the table.
+
+ELI
+You didn't come home.
+
+MARA
+I'm home now.
+
+EXT. HARBOR ROAD - DAY
+
+MARA drives her truck along the seawall. On the passenger seat, the envelope, unopened.
+
+INT. HARBOR OFFICE - DAY
+
+Daylight makes the office smaller. JONAH waits with two cups of coffee. A DETECTIVE (50s) studies a map pinned to the wall.
+
+DETECTIVE
+Your brother's name is on the registration.
+
+MARA
+My brother's been dead nine years.
+
+EXT. NORTH PIER - NIGHT
+
+MARA alone at the end of the pier. She opens the envelope: a photograph. She lights a flare.
+
+INT. MARA'S KITCHEN - NIGHT
+
+ELI asleep at the table. MARA sets the photograph next to the radio and sits down.
+
+FADE OUT.`;
+
+const PROP_DICT = [
+  [/\bshipping manifests?\b|\bmanifests?\b/i,'shipping manifests'],[/\bdesk lamp\b/i,'desk lamp'],
+  [/\benvelopes?\b/i,'envelope'],[/\bflashlights?\b/i,'flashlight'],
+  [/\bfloodlights?\b/i,'floodlights'],[/\bradios?\b/i,'radio'],[/\bkeys\b/i,'keys'],[/\bcereal\b/i,'cereal'],
+  [/\bcoffee\b/i,'coffee cups'],[/\bmaps?\b/i,'wall map'],[/\bphotographs?\b/i,'photograph'],
+  [/\bflares?\b/i,'flare'],[/\bphones?\b/i,'phone'],
+  [/\bletters?\b/i,'letter'],[/\bumbrellas?\b/i,'umbrella'],[/\bropes?\b/i,'rope'],[/\bcameras?\b/i,'camera'],
+  [/\bsuitcases?\b/i,'suitcase'],[/\bnotebooks?\b/i,'notebook'],[/\blanterns?\b/i,'lantern'],
+  [/\bledgers?\b/i,'ledger'],[/\bbottles?\b/i,'bottle'],[/\bknife\b|\bknives\b/i,'knife'],[/\bbags?\b/i,'bag']
+];
+const ELEMENT_CATS = [['vehicles','Vehicles'],['wardrobe','Wardrobe'],['sfx','Special effects'],['stunts','Stunts'],['extras','Extras'],['animals','Animals']];
+const ELEMENT_DICT = {
+  vehicles:[[/\btrucks?\b/i,'truck'],[/\bcars?\b/i,'car'],[/\bvans?\b/i,'van'],[/\browboats?\b/i,'rowboat'],[/\bferr(?:y|ies)\b/i,'ferry'],[/\bbicycles?\b|\bbikes?\b/i,'bicycle'],[/\bmotorcycles?\b/i,'motorcycle'],[/\bbus(?:es)?\b/i,'bus'],[/\btaxis?\b/i,'taxi'],[/\bboats?\b/i,'boat']],
+  wardrobe:[[/\bsoaked\b|\bdrenched\b|\bwet through\b/i,'wet-down wardrobe'],[/\braincoats?\b/i,'raincoat'],[/\bcoats?\b/i,'coat'],[/\buniforms?\b/i,'uniform'],[/\bjackets?\b/i,'jacket'],[/\bdress(?:es)?\b/i,'dress'],[/\bsuits?\b/i,'suit'],[/\bhats?\b/i,'hat'],[/\bgloves\b/i,'gloves']],
+  sfx:[[/\brain\b/i,'rain'],[/\bwind\b/i,'wind'],[/\bfog\b|\bmist\b/i,'fog'],[/\bsmoke\b/i,'smoke'],[/\bfire\b|\bflames?\b/i,'fire'],[/\bsnow\b/i,'snow'],[/\bstorm\b/i,'storm'],[/\bsparks\b/i,'sparks'],[/\bexplo(?:des|sion)\b/i,'explosion'],[/\bgunshots?\b|\bfires a\b/i,'gunfire']],
+  stunts:[[/\bfights?\b|\bpunch(?:es)?\b/i,'fight'],[/\bfalls?\b/i,'fall'],[/\bjumps?\b/i,'jump'],[/\bchases?\b/i,'chase'],[/\bcrash(?:es)?\b/i,'crash'],[/\bdives?\b/i,'dive'],[/\bstruggles?\b/i,'struggle'],[/\bslips?\b/i,'slip']],
+  extras:[[/\bcrowds?\b/i,'crowd'],[/\bpassengers\b/i,'passengers'],[/\bpatrons\b/i,'patrons'],[/\bdock ?workers\b/i,'dockworkers'],[/\bworkers\b/i,'workers'],[/\bonlookers\b/i,'onlookers'],[/\bfishermen\b/i,'fishermen']],
+  animals:[[/\bdogs?\b/i,'dog'],[/\bcats?\b/i,'cat'],[/\bhorses?\b/i,'horse'],[/\bgulls?\b/i,'gulls'],[/\bbirds?\b/i,'birds']]
+};
+const TOD_DAY = ['DAY','MORNING','AFTERNOON','DAWN','SUNRISE','NOON'];
+const TOD_NIGHT = ['NIGHT','EVENING','DUSK','SUNSET','LATE NIGHT','MIDNIGHT'];
+const TOD_INHERIT = ['CONTINUOUS','LATER','SAME','MOMENTS LATER','SAME TIME'];
+
+/* ---------------- helpers ---------------- */
+const $ = s => document.querySelector(s);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => (n<0?'−':'') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const signed = n => n===0 ? '±$0' : (n>0?'+':'−') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const signedN = n => n===0 ? '±0' : (n>0?'+':'−') + Math.abs(n);
+const pages = e => { const w=Math.floor(e/8), r=e%8; return w&&r ? `${w} ${r}/8` : w ? `${w}` : `${r}/8`; };
+const nowT = () => { const d=new Date(); return d.toTimeString().slice(0,5); };
+let uid = 100; const nextId = p => p + (++uid);
+
+/* ---------------- parser (deterministic, rules-based) ---------------- */
+function parseScript(text){
+  const lines = text.replace(/\r/g,'').split('\n');
+  const headRe = /^\s*(INT\.?\s*\/\s*EXT\.?|EXT\.?\s*\/\s*INT\.?|I\/E\.?|INT\.|EXT\.|INT\s|EXT\s)\s*(.*)$/i;
+  const scenes = []; let cur = null; let lastDn = 'day';
+  for (const raw of lines){
+    const line = raw.trim().replace(/^\d+[A-Z]?\s+(?=(INT|EXT|I\/E))/,'').replace(/\s+#?\d+[A-Z]?#?$/,'');
+    const m = line.match(headRe);
+    if (m && line === line.toUpperCase()){
+      let ie = m[1].toUpperCase().replace(/\s|\./g,'');
+      ie = ie.includes('/') ? 'I/E' : ie;
+      let rest = m[2].trim(), loc = rest, tod = '';
+      const dash = rest.search(/\s[-–—]\s(?!.*\s[-–—]\s)/);
+      if (dash >= 0){ loc = rest.slice(0,dash).trim(); tod = rest.slice(dash).replace(/^\s*[-–—]\s*/,'').trim(); }
+      let dn;
+      if (TOD_DAY.includes(tod)) dn='day'; else if (TOD_NIGHT.includes(tod)) dn='night';
+      else dn = lastDn; // CONTINUOUS / LATER / unspecified inherit
+      lastDn = dn;
+      cur = {num: scenes.length+1, ie, loc: loc || 'UNNAMED LOCATION', tod: tod || '—', dn, body: [line]};
+      scenes.push(cur); continue;
+    }
+    if (cur) cur.body.push(raw);
+  }
+  const isTransition = l => /TO:$/.test(l) || /^(FADE IN:|FADE OUT\.?|FADE TO BLACK\.?|THE END|CUT TO BLACK\.?)$/.test(l);
+  const allChars = new Set();
+  for (const s of scenes){
+    s.cast = []; s.action = [];
+    const b = s.body.slice(1);
+    let inDialogue = false;
+    for (let i=0;i<b.length;i++){
+      const l = b[i].trim();
+      if (!l){ inDialogue = false; continue; }
+      if (inDialogue) continue;
+      const next = (b[i+1]||'').trim();
+      const cue = l.replace(/\s*\(.*?\)\s*/g,'').trim();
+      if (l === l.toUpperCase() && /^[A-Z][A-Z0-9 .'\-]{1,28}$/.test(cue) && cue.split(/\s+/).length <= 3 && next && !isTransition(l)){
+        if (!s.cast.includes(cue)) s.cast.push(cue); allChars.add(cue); inDialogue = true; continue;
+      }
+      if (isTransition(l)) continue;
+      s.action.push(l);
+      const intro = /\b([A-Z][A-Z'\-]+(?:\s[A-Z][A-Z'\-]+)?)\s\((\d{1,2}s?)\)/g; let mm;
+      while ((mm = intro.exec(l))){ const n=mm[1]; s.ages=s.ages||{}; s.ages[n]=mm[2]; if (!s.cast.includes(n)) s.cast.push(n); allChars.add(n); }
+    }
+  }
+  for (const s of scenes){
+    const act = s.action.join(' ');
+    for (const n of allChars){
+      if (!s.cast.includes(n) && new RegExp('\\b'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(act)) s.cast.push(n);
+    }
+    s.props = [];
+    for (const [re,label] of PROP_DICT) if (re.test(act) && !s.props.includes(label)) s.props.push(label);
+    s.elements = {};
+    for (const [k] of ELEMENT_CATS){ s.elements[k]=[]; for (const [re,label] of ELEMENT_DICT[k]) if (re.test(act) && !s.elements[k].includes(label)) s.elements[k].push(label); }
+    s.ages = s.ages || {};
+    const n = s.body.filter(x=>x.trim()).length;
+    s.eighths = Math.max(1, Math.ceil(n/3));
+    s.id = 's' + s.num;
+    delete s.body; delete s.action;
+  }
+  return scenes;
+}
+
+/* ---------------- domain model ---------------- */
+function defaultDays(scenes){
+  const days = []; let prev = null;
+  scenes.forEach(s => { if (s.loc !== prev){ days.push([]); prev = s.loc; } days[days.length-1].push(s.id); });
+  return days;
+}
+function optimizedDays(st){
+  const groups = new Map();
+  st.scenes.forEach(s => { if (!groups.has(s.loc)) groups.set(s.loc, []); groups.get(s.loc).push(s.id); });
+  return [...groups.values()];
+}
+function sceneMap(st){ return Object.fromEntries(st.scenes.map(s=>[s.id,s])); }
+function castNumbers(st){ const o={}; Object.keys(st.cast).forEach((c,i)=>o[c]=i+1); return o; }
+
+function computeBudget(st){
+  const sm = sceneMap(st);
+  const days = st.days.filter(d=>d.length);
+  const nDays = days.length;
+  const castDays = {};
+  let nightDays = 0, locDays = 0, loc = 0;
+  days.forEach(d => {
+    const cs = new Set(), ls = new Set();
+    d.forEach(id => { const s=sm[id]; if(!s) return; s.cast.forEach(c=>cs.add(c)); ls.add(s.loc); });
+    cs.forEach(c => castDays[c] = (castDays[c]||0)+1);
+    if (d.some(id => sm[id] && sm[id].dn==='night')) nightDays++;
+    ls.forEach(l => { locDays++; loc += (RATES.loc[l] ?? RATES.locDefault); });
+  });
+  let cast = 0;
+  for (const c in castDays) cast += (st.cast[c] ? st.cast[c].rate : RATES.uncastRate) * castDays[c];
+  const props = new Set(); st.scenes.forEach(s=>{ s.props.forEach(p=>props.add(p)); ((s.elements&&s.elements.vehicles)||[]).forEach(v=>props.add('vehicle: '+v)); });
+  const lines = {
+    cast, crew: nDays*RATES.crewDay, equip: nDays*RATES.equipDay + nightDays*RATES.nightDay,
+    loc, props: props.size*RATES.propEach, post: RATES.post, vfx: st.replicas.length*RATES.replicaEach
+  };
+  const sub = Object.values(lines).reduce((a,b)=>a+b,0);
+  lines.cont = Math.round(sub * st.contingencyPct/100);
+  const total = sub + lines.cont;
+  const eighths = st.scenes.reduce((a,s)=>a+s.eighths,0);
+  return {lines, total, nDays, nightDays, castDays, locDays, eighths, propCount: props.size};
+}
+function actualTotal(){ return Object.values(ACTUALS).reduce((a,b)=>a+b,0); }
+
+/* consent */
+function consentCheck(t){
+  if (!t) return {ok:false, reason:'No performer is attached to this role, so there is no consent record to check.'};
+  const c = t.consent;
+  if (!c || c.status==='none') return {ok:false, reason: t.minor ? 'No consent record on file. This performer is a minor, so a parent or guardian must also sign.' : 'No consent record on file.'};
+  if (c.status==='revoked') return {ok:false, reason:`Consent was revoked on ${c.revoked}.`};
+  if (c.expires < TODAY) return {ok:false, reason:`Consent expired on ${c.expires}.`};
+  if (!c.scope.includes('digital replica')) return {ok:false, reason:`Consent scope does not include digital replica. It covers: ${c.scope.join(', ')}.`};
+  return {ok:true, reason:`Valid until ${c.expires}, ref ${c.ref}.`};
+}
+function consentLabel(t){
+  const c = t.consent;
+  if (!c || c.status==='none') return ['None on file','bad'];
+  if (c.status==='revoked') return ['Revoked','bad'];
+  if (c.expires < TODAY) return ['Expired','bad'];
+  return ['Valid', 'ok'];
+}
+
+/* ---------------- state ---------------- */
+const initialScenes = parseScript(SAMPLE_SCRIPT);
+const S = {
+  committed: {
+    scenes: initialScenes,
+    days: [['s1'],['s2','s6'],['s3'],['s4','s5'],['s7']],
+    cast: {
+      'MARA': {performer:'Sample Performer A', rate:2400, talentId:'t1'},
+      'JONAH': {performer:'Sample Performer B', rate:1600, talentId:'t2'},
+      'ELI': {performer:'Sample Performer C', rate:1200, talentId:'t3'},
+      'DETECTIVE': {performer:'Sample Performer D', rate:1100, talentId:'t4'}
+    },
+    contingencyPct: 10,
+    replicas: []
+  },
+  draft: null,
+  draftNote: '',
+  talent: [
+    {id:'t1', name:'Sample Performer A', role:'MARA', minor:false, consent:{status:'signed', scope:['likeness','voice','digital replica'], expires:'2027-06-30', ref:'CR-0141'}},
+    {id:'t2', name:'Sample Performer B', role:'JONAH', minor:false, consent:{status:'signed', scope:['likeness','voice'], expires:'2027-03-31', ref:'CR-0142'}},
+    {id:'t3', name:'Sample Performer C', role:'ELI', minor:true, consent:{status:'none'}},
+    {id:'t4', name:'Sample Performer D', role:'DETECTIVE', minor:false, consent:{status:'signed', scope:['likeness','voice','digital replica'], expires:'2026-09-30', ref:'CR-0119'}},
+    {id:'t5', name:'Sample Stunt Performer', role:'(stunt double, not yet cast)', minor:false, consent:{status:'signed', scope:['likeness'], expires:'2027-12-31', ref:'CR-0150'}}
+  ],
+  proposals: [],
+  parsed: null,           // unsent local parse
+  agents: [
+    {name:'Breakdown Agent', runs:6, cost:2.84},
+    {name:'Schedule Optimizer', runs:9, cost:4.12},
+    {name:'Budget Analyst', runs:5, cost:1.96},
+    {name:'Casting Agent', runs:4, cost:1.38},
+    {name:'Post-production Agent', runs:3, cost:0.92}
+  ],
+  agentCap: PLAN.agentAllowance,
+  sub: {active:true},
+  log: [
+    {t:'09:12', who:'You', what:'Approved breakdown of LOW TIDE draft 3 (7 scenes) from Breakdown Agent.'},
+    {t:'09:20', who:'You', what:'Committed schedule: 5 shoot days.'},
+    {t:'10:05', who:'Business Affairs', what:'Entered consent record CR-0141 for Sample Performer A.'}
+  ],
+  ai: { sample:null, available:false, useClaude:true, running:null, queue:[] },
+  runs: [],
+  intake: { files:[], report:null, stage:-1, stages:null, loadingSample:false, sampleLoaded:false, visualBusy:false },
+  links: { budget:null, schedule:null },
+  ui: { screen:'command', goal:'', selectedRun:null, openReject:null, openEdit:null, rejectErr:null, replicaBlock:null, scriptText: SAMPLE_SCRIPT }
+};
+
+S.proposals.push(
+  {id:'p1', agent:'Schedule Optimizer', type:'schedule', status:'pending', agentCost:0.46,
+   title:'Group scenes by location to save a shoot day',
+   why:'Harbor Office, North Pier and the kitchen each appear on two separate days. Shooting each location once removes company moves and repeat location fees.',
+   payload:{days: null}, runId:null},
+  {id:'p2', agent:'Casting Agent', type:'cast_add', status:'pending', agentCost:0.21,
+   title:'Add a stunt double for MARA on the night pier scenes',
+   why:'Sc 2 and Sc 6 put MARA at the end of a wet pier at night. Stunt coordination notes recommend a double for the edge work.',
+   payload:{character:'STUNT DBL MARA', performer:'Sample Stunt Performer', talentId:'t5', rate:1300, scenes:['s2','s6']}},
+  {id:'p3', agent:'Post-production Agent', type:'replica', status:'pending', agentCost:0.33,
+   title:'Create a digital replica of the DETECTIVE for Sc 5 pickup coverage',
+   why:'Two lines in Sc 5 are soft in the dailies plan. A replica would let editorial build a reverse angle without recalling the performer.',
+   payload:{talentId:'t4', scenes:['s5']}},
+  {id:'p4', agent:'Budget Analyst', type:'contingency', status:'pending', agentCost:0.12,
+   title:'Raise contingency from 10% to 12% for night exterior weather risk',
+   why:'Three of seven scenes are exterior or night work on the waterfront. Weather holds on night exteriors are the largest uncovered risk in this budget.',
+   payload:{pct:12}}
+);
+(function(){ const p1=S.proposals.find(p=>p.id==='p1'); p1.payload.days=optimizedDays(S.committed); p1.title=`Group scenes by location: ${S.committed.days.length} → ${p1.payload.days.length} shoot days`; })();
+
+/* ---------------- proposal mechanics ---------------- */
+function working(){ return S.draft || S.committed; }
+
+function applyProposal(st, p){
+  const n = clone(st);
+  if (p.type==='schedule'){ n.days = clone(p.payload.days); }
+  else if (p.type==='cast_add'){
+    const pl = p.payload;
+    n.cast[pl.character] = {performer:pl.performer, rate:Number(pl.rate), talentId:pl.talentId};
+    n.scenes.forEach(s => { if (pl.scenes.includes(s.id) && !s.cast.includes(pl.character)) s.cast.push(pl.character); });
+  }
+  else if (p.type==='contingency'){ n.contingencyPct = Number(p.payload.pct); }
+  else if (p.type==='replica'){
+    const t = S.talent.find(x=>x.id===p.payload.talentId);
+    const chk = consentCheck(t);
+    if (!chk.ok) throw new Error('Blocked: ' + chk.reason);
+    n.replicas.push({talentId:p.payload.talentId, scenes:p.payload.scenes.slice()});
+  }
+  else if (p.type==='note'){ /* a task for a person: no data change */ }
+  else if (p.type==='breakdown'){
+    n.scenes = clone(p.payload.scenes);
+    n.days = defaultDays(n.scenes);
+    n.scenes.forEach(s => s.cast.forEach(c => { if (!n.cast[c]) n.cast[c] = {performer:'Uncast', rate:RATES.uncastRate, talentId:null}; }));
+  }
+  return n;
+}
+
+function describeChanges(p){
+  const st = S.committed, sm = sceneMap(st);
+  if (p.type==='schedule'){
+    return p.payload.days.map((d,i)=>`Day ${i+1}: ${d.map(id=>'Sc '+(sm[id]?sm[id].num:id)).join(', ')} at ${[...new Set(d.map(id=>sm[id]&&sm[id].loc))].join(' + ')}`);
+  }
+  if (p.type==='cast_add'){
+    const pl=p.payload;
+    return [`Adds role ${pl.character}, played by ${pl.performer}`, `Day rate ${money(pl.rate)} (sample)`, `Works in ${pl.scenes.map(id=>'Sc '+(sm[id]?sm[id].num:id)).join(', ')}`];
+  }
+  if (p.type==='contingency') return [`Contingency ${st.contingencyPct}% → ${p.payload.pct}% of the below-contingency subtotal`];
+  if (p.type==='replica'){
+    const t=S.talent.find(x=>x.id===p.payload.talentId);
+    return [`Creates a digital replica of ${t?t.name:'unknown performer'} (${t?t.role:''})`, `Use limited to ${p.payload.scenes.map(id=>'Sc '+(sm[id]?sm[id].num:id)).join(', ')}`, `Adds ${money(RATES.replicaEach)} to Digital replica & VFX (sample)`];
+  }
+  if (p.type==='note') return [p.payload.action, 'No change to schedule or budget. Approving assigns the task.'];
+  if (p.type==='breakdown'){
+    const a=st.scenes, b=p.payload.scenes;
+    const oldC=new Set(a.flatMap(s=>s.cast)), newC=[...new Set(b.flatMap(s=>s.cast))].filter(c=>!oldC.has(c));
+    const out=[`Scenes ${a.length} → ${b.length}`, `Locations: ${[...new Set(b.map(s=>s.loc))].join(', ')}`];
+    if (newC.length) out.push(`New characters, entered as Uncast at ${money(RATES.uncastRate)}/day: ${newC.join(', ')}`);
+    out.push('Schedule resets to script order. A new optimizer pass will follow.');
+    return out;
+  }
+  return [];
+}
+
+function impactRows(before, after){
+  const A = computeBudget(before), B = computeBudget(after);
+  const rows = [];
+  rows.push(['Shoot days', String(A.nDays), String(B.nDays), signedN(B.nDays-A.nDays), B.nDays-A.nDays]);
+  ACCOUNTS.forEach(([k,label]) => { const d=B.lines[k]-A.lines[k]; if (d!==0) rows.push([label, money(A.lines[k]), money(B.lines[k]), signed(d), d]); });
+  rows.push(['Total budget', money(A.total), money(B.total), signed(B.total-A.total), B.total-A.total, true]);
+  return {rows, A, B};
+}
+function impactTable(rows){
+  return `<table class="impact"><thead><tr><th>Effect</th><th class="n">Now</th><th class="n">After</th><th class="n">Change</th></tr></thead><tbody>${
+    rows.map(r=>`<tr${r[5]?' class="total"':''}><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n ${r[4]>0?'pos':r[4]<0?'neg':''}">${r[3]}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+function refreshOptimizer(){
+  // withdraw pending schedule proposals that no longer save time or money against the committed plan
+  pending().filter(p=>p.type==='schedule').forEach(p=>{
+    if (p.imported){ try{ const ids=p.payload.days.flat(); if (ids.length===S.committed.scenes.length && S.committed.scenes.every(sc=>ids.includes(sc.id))) return; }catch(e){} }
+    let ok=false;
+    try{
+      const ids=p.payload.days.flat();
+      const valid = ids.length===S.committed.scenes.length && S.committed.scenes.every(sc=>ids.includes(sc.id));
+      if (valid){ const n=clone(S.committed); n.days=p.payload.days; const A=computeBudget(S.committed), B=computeBudget(n); ok = B.nDays<A.nDays || B.total<A.total; }
+    }catch(e){}
+    if (!ok){ p.status='withdrawn'; log(p.agent, `Withdrew “${p.title}”: it no longer improves on the committed schedule.`); }
+  });
+}
+
+function bumpAgent(name, cost){ const a=S.agents.find(x=>x.name===name); if(a){a.runs++; a.cost=+(a.cost+cost).toFixed(2);} }
+function log(who, what){ S.log.unshift({t:nowT(), who, what}); }
+function pending(){ return S.proposals.filter(p=>p.status==='pending'); }
+function isBlocked(p){ return p.type==='replica' && !consentCheck(S.talent.find(t=>t.id===p.payload.talentId)).ok; }
+
+let toastTimer;
+function toast(msg, bad){
+  const el=$('#toast'); el.textContent=msg; el.className='toast'+(bad?' bad':''); el.hidden=false;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.hidden=true, 3800);
+}
+
+/* ---------------- actions ---------------- */
+function ensureDraft(note){ if (!S.draft){ S.draft = clone(S.committed); } if (note) S.draftNote = note; }
+function commitDraft(){
+  if (!S.draft) return;
+  const {rows} = impactRows(S.committed, S.draft);
+  const tot = rows[rows.length-1];
+  S.committed = S.draft; S.draft = null;
+  log('You', `Committed ${S.draftNote || 'a change'}: ${rows[0][1]} → ${rows[0][2]} shoot days, budget ${tot[1]} → ${tot[2]}.`);
+  S.draftNote = '';
+  refreshOptimizer();
+  toast('Change committed and logged.');
+  render();
+  if (Number(rows[0][2]) > Number(rows[0][1])) startRun('A person added a shoot day: look for savings', {auto:true, trigger:'Schedule committed with more shoot days'});
+}
+function discardDraft(){ S.draft=null; S.draftNote=''; toast('Draft discarded. Nothing changed.'); render(); }
+
+function approve(id){
+  const p = S.proposals.find(x=>x.id===id); if (!p || p.status!=='pending') return;
+  if (S.draft){ toast('Commit or discard your open draft first, so the effect shown is accurate.', true); return; }
+  try{
+    S.committed = applyProposal(S.committed, p);
+  }catch(e){ toast(e.message, true); log('System', `Refused approval of “${p.title}”. ${e.message}`); render(); return; }
+  p.status='approved';
+  log('You', `Approved “${p.title}” from ${p.agent}.`);
+  refreshOptimizer();
+  S.ui.openEdit=null;
+  toast(p.type==='note' ? 'Approved. The task is assigned and logged.' : 'Approved and applied. Schedule and budget updated.');
+  render();
+  if (p.type==='breakdown') startRun('New breakdown approved: re-plan the schedule and run a risk review', {auto:true, trigger:'Breakdown approved'});
+}
+function reject(id){
+  const p = S.proposals.find(x=>x.id===id); if (!p) return;
+  const ta = document.getElementById('reason-'+id);
+  const reason = (ta && ta.value || '').trim();
+  if (reason.length < 4){ S.ui.rejectErr = id; render(); const t=document.getElementById('reason-'+id); if(t) t.focus(); return; }
+  p.status='rejected'; p.reason=reason;
+  log('You', `Rejected “${p.title}” from ${p.agent}. Reason: ${reason}`);
+  S.ui.openReject=null; S.ui.rejectErr=null;
+  toast('Rejected. The reason is recorded and returned to the agent.');
+  render();
+}
+
+/* ---------------- agent runtime ---------------- */
+/* Agents plan, call tools, observe results and submit proposals. They have no tool that commits,
+   approves, edits consent records or spends money. Every tool call passes a permission check. */
+const AGENT_DEFS = [
+  {name:'Executive Orchestrator', code:'EO', dept:'Executive Command', role:'Turns a goal into a plan and delegates to department agents.',
+   tools:['read_project','simulate_schedule','simulate_budget','check_consent','submit_proposal']},
+  {name:'Schedule Optimizer', code:'SO', dept:'Production', role:'Builds candidate stripboards and simulates each one.',
+   tools:['read_project','simulate_schedule','submit_proposal']},
+  {name:'Budget Analyst', code:'BA', dept:'Finance', role:'Tests budget levers against a target and flags gaps.',
+   tools:['read_project','simulate_budget','simulate_schedule','submit_proposal']},
+  {name:'Casting Agent', code:'CA', dept:'Casting & Talent', role:'Covers roles, doubles and day players.',
+   tools:['read_project','check_consent','simulate_budget','submit_proposal']},
+  {name:'Post-production Agent', code:'PP', dept:'Post-production', role:'Plans pickups and VFX. Checks likeness consent first.',
+   tools:['read_project','check_consent','submit_proposal']},
+  {name:'Breakdown Agent', code:'BD', dept:'Creative & IP', role:'Tags scenes from the script. Tags are proposals.',
+   tools:['read_project','submit_proposal']}
+];
+const KIND_OWNER = {
+  schedule:['Schedule Optimizer'], contingency:['Budget Analyst'], cast_add:['Casting Agent'],
+  replica:['Post-production Agent'], breakdown:['Breakdown Agent'],
+  note:['Executive Orchestrator','Schedule Optimizer','Budget Analyst','Casting Agent','Post-production Agent','Breakdown Agent']
+};
+const LIMITS = {toolCalls:14, proposals:3};
+
+function snapshot(){
+  const st=S.committed, b=computeBudget(st);
+  return {
+    project:'LOW TIDE (sample data)', shoot_days:b.nDays, budget_total:b.total, actual_to_date:actualTotal(),
+    contingency_pct:st.contingencyPct, budget_lines:b.lines,
+    scenes: st.scenes.map(s=>({scene:s.num, int_ext:s.ie, location:s.loc, time:s.dn, length_eighths:s.eighths, cast:s.cast})),
+    schedule: st.days.filter(d=>d.length).map(d=>d.map(id=>Number(id.slice(1)))),
+    cast: Object.entries(st.cast).map(([role,v])=>({role, performer:v.performer, day_rate:v.rate, days_worked:b.castDays[role]||0})),
+    talent_consent: S.talent.map(t=>({performer:t.name, role:t.role, replica_allowed:consentCheck(t).ok})),
+    rate_card:{crew_per_day:RATES.crewDay, equipment_per_day:RATES.equipDay, night_lighting_per_day:RATES.nightDay, replica_build:RATES.replicaEach},
+    pending_proposals: pending().map(p=>({id:p.id, agent:p.agent, kind:p.type, title:p.title}))
+  };
+}
+function toIds(days){
+  if (!Array.isArray(days)) throw new Error('days must be a list of shoot days, each a list of scene numbers.');
+  const all=S.committed.scenes.map(s=>s.num), seen=[];
+  const ids = days.filter(d=>Array.isArray(d)&&d.length).map(d=>d.map(x=>{
+    const n=Number(x);
+    if (!all.includes(n)) throw new Error(`Scene ${x} does not exist.`);
+    if (seen.includes(n)) throw new Error(`Scene ${n} appears twice.`);
+    seen.push(n); return 's'+n;
+  }));
+  const missing = all.filter(n=>!seen.includes(n));
+  if (missing.length) throw new Error(`Every scene must be scheduled. Missing: ${missing.join(', ')}.`);
+  return ids;
+}
+function simSchedule(days){
+  const n=clone(S.committed); n.days=toIds(days);
+  const A=computeBudget(S.committed), B=computeBudget(n);
+  return {shoot_days:B.nDays, committed_shoot_days:A.nDays, budget_total:B.total, change_vs_committed:B.total-A.total, night_days:B.nightDays, location_days:B.locDays};
+}
+function simBudget(i){
+  const n=clone(S.committed);
+  if (i.contingency_pct!=null){ const v=Number(i.contingency_pct); if (!(v>=0&&v<=30)) throw new Error('contingency_pct must be between 0 and 30.'); n.contingencyPct=v; }
+  if (i.role){ const r=String(i.role).toUpperCase(); if (!n.cast[r]) throw new Error(`No role named ${r}.`); const v=Number(i.day_rate); if (!(v>0)) throw new Error('day_rate must be a positive number.'); n.cast[r].rate=v; }
+  const A=computeBudget(S.committed), B=computeBudget(n);
+  return {budget_total:B.total, change_vs_committed:B.total-A.total};
+}
+function findTalent(i){
+  if (i.role){ const r=String(i.role).toUpperCase(); const c=S.committed.cast[r]; if (c&&c.talentId) return S.talent.find(t=>t.id===c.talentId); }
+  if (i.performer){ const p=String(i.performer).toLowerCase(); return S.talent.find(t=>t.name.toLowerCase()===p); }
+  return null;
+}
+function checkConsentTool(i){
+  const t=findTalent(i);
+  if (!t) return {found:false, valid:false, reason:'No performer with a consent record matches that role or name.'};
+  const c=consentCheck(t);
+  return {found:true, performer:t.name, role:t.role, valid:c.ok, reason:c.reason, scope:(t.consent&&t.consent.scope)||[]};
+}
+function submitProposal(i, run){
+  const agent=String(i.agent||''), kind=String(i.kind||'');
+  if (!AGENT_DEFS.some(a=>a.name===agent)) throw new Error(`Unknown agent "${agent}".`);
+  if (!KIND_OWNER[kind]) throw new Error(`Unknown proposal kind "${kind}".`);
+  if (!KIND_OWNER[kind].includes(agent)) throw new Error(`Policy: ${agent} may not submit ${kind} proposals. Owner: ${KIND_OWNER[kind].join(' or ')}.`);
+  if (run.proposals.length>=LIMITS.proposals) throw new Error(`Limit: ${LIMITS.proposals} proposals per run.`);
+  if (!i.title) throw new Error('title is required.');
+  let payload;
+  if (kind==='schedule'){
+    payload={days:toIds(i.days)};
+    const dup=pending().find(p=>p.type==='schedule'&&JSON.stringify(p.payload.days)===JSON.stringify(payload.days));
+    if (dup) throw new Error(`Proposal ${dup.id.toUpperCase()} with this schedule is already waiting.`);
+    pending().filter(p=>p.type==='schedule').forEach(p=>{p.status='withdrawn'; log(agent,`Superseded “${p.title}” with a newer schedule.`);});
+  } else if (kind==='contingency'){
+    const v=Number(i.contingency_pct); if (!(v>=0&&v<=30)) throw new Error('contingency_pct must be between 0 and 30.');
+    payload={pct:v};
+  } else if (kind==='cast_add'){
+    const role=String(i.role||'').toUpperCase().trim(); if (!role) throw new Error('role is required.');
+    if (S.committed.cast[role]) throw new Error(`${role} is already cast.`);
+    const rate=Number(i.day_rate); if (!(rate>0)) throw new Error('day_rate must be a positive number.');
+    const scenes=(i.scenes||[]).map(n=>{ if(!S.committed.scenes.some(s=>s.num===Number(n))) throw new Error(`Scene ${n} does not exist.`); return 's'+Number(n); });
+    if (!scenes.length) throw new Error('scenes is required.');
+    const t=i.performer?S.talent.find(x=>x.name.toLowerCase()===String(i.performer).toLowerCase()):null;
+    payload={character:role, performer:t?t.name:'Uncast', talentId:t?t.id:null, rate, scenes};
+  } else if (kind==='replica'){
+    const t=findTalent(i); if (!t) throw new Error('Name a role or performer with a consent record.');
+    const c=consentCheck(t);
+    if (!c.ok) throw new Error(`Refused by consent policy: ${c.reason} Submit a note asking Business Affairs for a signed record instead.`);
+    const scenes=(i.scenes||[]).map(n=>'s'+Number(n)).filter(id=>S.committed.scenes.some(s=>s.id===id));
+    payload={talentId:t.id, scenes};
+  } else if (kind==='note'){
+    payload={action:String(i.action||i.title).slice(0,300)};
+  }
+  const p={id:nextId('p'), agent, type:kind, status:'pending', agentCost:0, title:String(i.title).slice(0,140),
+    why:String(i.rationale||'').slice(0,600), payload, runId:run.id};
+  let delta=0; try{ const {A,B}=impactRows(S.committed, applyProposal(S.committed,p)); delta=B.total-A.total; }catch(e){}
+  S.proposals.unshift(p); run.proposals.push(p.id);
+  log(agent, `Submitted “${p.title}” for approval (run ${run.id.toUpperCase()}).`);
+  return {proposal_id:p.id.toUpperCase(), status:'Waiting for human approval. Not applied.', estimated_budget_change:delta};
+}
+
+const TOOL_DEFS = {
+  read_project:{description:'Returns the committed state of the project: scenes, schedule (shoot days as lists of scene numbers), cast and rates, consent summary, budget lines and pending proposals. Read-only.',
+    run:()=>snapshot()},
+  simulate_schedule:{description:'Simulates a schedule without changing anything. Input days: a list of shoot days, each a list of scene numbers; every scene exactly once. Returns shoot days and budget total versus the committed schedule.',
+    schema:{type:'object',properties:{days:{type:'array',items:{type:'array',items:{type:'integer'}}}},required:['days']},
+    run:i=>simSchedule(i.days)},
+  simulate_budget:{description:'Simulates a contingency percentage and/or one role\'s day rate without changing anything. Returns the budget total and change versus committed.',
+    schema:{type:'object',properties:{contingency_pct:{type:'number'},role:{type:'string'},day_rate:{type:'number'}}},
+    run:i=>simBudget(i)},
+  check_consent:{description:'Checks whether a performer has valid consent for a digital replica. Input role (e.g. DETECTIVE) or performer name. Returns valid, reason and scope.',
+    schema:{type:'object',properties:{role:{type:'string'},performer:{type:'string'}}},
+    run:i=>checkConsentTool(i)},
+  submit_proposal:{description:'Queues a proposal for a person to approve. It does NOT apply anything. kind: schedule (days), contingency (contingency_pct), cast_add (role, day_rate, scenes, optional performer), replica (role, scenes), note (action: a task for a person, no data change). agent must own the kind.',
+    schema:{type:'object',properties:{
+      agent:{type:'string',enum:AGENT_DEFS.map(a=>a.name)},
+      kind:{type:'string',enum:['schedule','contingency','cast_add','replica','note']},
+      title:{type:'string'}, rationale:{type:'string'},
+      days:{type:'array',items:{type:'array',items:{type:'integer'}}},
+      contingency_pct:{type:'number'}, role:{type:'string'}, performer:{type:'string'}, day_rate:{type:'number'},
+      scenes:{type:'array',items:{type:'integer'}}, action:{type:'string'}},
+      required:['agent','kind','title','rationale']},
+    run:(i,run)=>submitProposal(i,run)}
+};
+
+function step(run, who, kind, text, detail){
+  run.steps.push({who, kind, text, detail: detail===undefined?null:detail, t:nowT()});
+  render();
+}
+function summarize(name, o){
+  if (name==='read_project') return `${o.scenes.length} scenes · ${o.shoot_days} shoot days · budget ${money(o.budget_total)} · ${o.pending_proposals.length} pending`;
+  if (name==='simulate_schedule') return `${o.shoot_days} shoot days · ${money(o.budget_total)} (${signed(o.change_vs_committed)})`;
+  if (name==='simulate_budget') return `${money(o.budget_total)} (${signed(o.change_vs_committed)})`;
+  if (name==='check_consent') return o.found ? `${o.performer}: ${o.valid?'valid':'not valid'}. ${o.reason}` : o.reason;
+  if (name==='submit_proposal') return `${o.proposal_id} queued for approval · ${signed(o.estimated_budget_change)}`;
+  return JSON.stringify(o).slice(0,160);
+}
+function callTool(run, agent, name, input){
+  const def=AGENT_DEFS.find(a=>a.name===agent);
+  if (run.toolCalls>=LIMITS.toolCalls){ step(run,agent,'guard',`Run stopped at the ${LIMITS.toolCalls}-call limit.`); throw new Error('Tool call limit reached. Write your summary now.'); }
+  if (!def || !def.tools.includes(name)){ step(run,agent,'guard',`Permission denied: ${agent} cannot use ${name}.`); throw new Error(`Permission denied: ${agent} cannot use ${name}.`); }
+  run.toolCalls++;
+  const shown = input && Object.keys(input).length ? JSON.stringify(input) : '';
+  step(run, agent, 'tool', name, shown.length>220 ? shown.slice(0,217)+'…' : shown);
+  try{
+    const out=TOOL_DEFS[name].run(input||{}, run);
+    step(run, agent, name==='submit_proposal'?'proposal':'obs', summarize(name,out));
+    return out;
+  }catch(e){
+    step(run, agent, /Policy|policy|Permission|Limit/.test(e.message)?'guard':'error', e.message);
+    throw e;
+  }
+}
+
+/* built-in planner: same tools, deterministic reasoning */
+async function localRun(run){
+  const O='Executive Orchestrator';
+  const pause = () => new Promise(r=>setTimeout(r, run.mode==='auto'?160:380));
+  const say = (who,text) => step(run, who, 'think', text);
+  const T = (who,name,input) => callTool(run, who, name, input);
+  const g = run.goal.toLowerCase();
+  say(O,'Reading the committed project state.'); const snap=T(O,'read_project',{}); await pause();
+  const intents=[];
+  if (run.ctx && run.ctx.revoked) intents.push('revoked');
+  else {
+  if (/shoot day|\bdays?\b|schedul|faster|shorter|strip|re-?plan/.test(g)) intents.push('schedule');
+  if (/budget|cost|save|under|\$|cheaper|money|over/.test(g)) intents.push('budget');
+  if (/replica|digital|pick-?up|reshoot|de-?ag|likeness/.test(g)) intents.push('replica');
+  if (/stunt|safety|risk|night|weather|review/.test(g)) intents.push('risk');
+  if (!intents.length) intents.push('schedule','risk');
+  }
+  const who={schedule:'Schedule Optimizer',budget:'Budget Analyst',replica:'Post-production Agent',risk:'Casting Agent + Budget Analyst',revoked:'Post-production Agent'};
+  const chain = intents.flatMap(i=> i==='budget'&&!intents.includes('schedule') ? ['Schedule Optimizer','Budget Analyst'] : [who[i]]);
+  say(O, `Plan: ${chain.join(' → ')}. They simulate options and submit proposals. Only a person can apply them.`);
+  let best=null;
+  for (const it of intents){
+    await pause(); if (run.stop) return;
+    if (it==='schedule') best = await agentSchedule(run, T, say, pause);
+    if (it==='budget'){ if (!best) best = await agentSchedule(run, T, say, pause); await agentBudget(run, T, say, pause, best, snap); }
+    if (it==='replica') await agentReplica(run, T, say, pause);
+    if (it==='risk') await agentRisk(run, T, say, pause);
+    if (it==='revoked') await agentRevoked(run, T, say, pause);
+  }
+  if (run.stop) return;
+  await pause();
+  run.summary = run.proposals.length
+    ? `${run.proposals.length} new proposal${run.proposals.length>1?'s':''} waiting for your approval: ${run.proposals.map(id=>id.toUpperCase()).join(', ')}. Nothing has been applied.`
+    : (run.covered ? 'No new proposals. What the agents would propose for this goal is already waiting in your inbox.' : 'No change proposed. The agents found nothing that improves on the committed plan for this goal.');
+  step(run, O, 'done', run.summary);
+}
+async function agentSchedule(run, T, say, pause){
+  const A='Schedule Optimizer', st=S.committed, cur=st.days.filter(d=>d.length).length;
+  say(A, `Committed stripboard has ${cur} shoot days. Building candidate stripboards.`);
+  const group = keyFn => { const m=new Map(); st.scenes.forEach(s=>{ const k=keyFn(s); if(!m.has(k)) m.set(k,[]); m.get(k).push(s.num); }); return [...m.values()]; };
+  const byLoc = group(s=>s.loc);
+  const pairDay = (() => { // merge short all-day location blocks, at most one company move per day
+    const blocks = byLoc.map(d=>d.slice()), sm=Object.fromEntries(st.scenes.map(s=>[s.num,s]));
+    const allDay = d=>d.every(n=>sm[n].dn==='day'), pg = d=>d.reduce((a,n)=>a+sm[n].eighths,0);
+    for (let i=0;i<blocks.length;i++) for (let j=i+1;j<blocks.length;j++)
+      if (blocks[i].length && blocks[j].length && !blocks[i].merged && allDay(blocks[i]) && allDay(blocks[j]) && pg(blocks[i])+pg(blocks[j])<=24){
+        blocks[i]=blocks[i].concat(blocks[j]); blocks[i].merged=true; blocks[j]=[]; }
+    return blocks.filter(b=>b.length).map(b=>b.slice());
+  })();
+  const cands = [['One block per location', byLoc], ['Location, day and night split', group(s=>s.loc+'|'+s.dn)], ['Pair short day locations', pairDay]];
+  const seen=new Set(); const results=[];
+  for (const [label, days] of cands){
+    const key=JSON.stringify(days); if (seen.has(key)) continue; seen.add(key);
+    await pause(); if (run.stop) return null;
+    say(A, `Candidate: ${label}.`);
+    try{ results.push({label, days, sim:T(A,'simulate_schedule',{days})}); }catch(e){}
+  }
+  const curTotal = computeBudget(st).total, curNight = computeBudget(st).nightDays;
+  if (/without (adding )?(any )?night|no (extra |more )?night/i.test(run.goal)){
+    const kept = results.filter(r=>r.sim.night_days<=curNight);
+    if (kept.length<results.length) say(A, `Constraint: no added night work. Dropped ${results.length-kept.length} candidate${results.length-kept.length>1?'s':''} with more than ${curNight} night days.`);
+    results.splice(0, results.length, ...kept);
+  }
+  results.sort((a,b)=>a.sim.shoot_days-b.sim.shoot_days || a.sim.budget_total-b.sim.budget_total);
+  const best = results[0];
+  if (!best || (best.sim.shoot_days>=cur && best.sim.budget_total>=curTotal)){ say(A, `None of ${results.length} candidates beats the committed stripboard.`); return null; }
+  await pause();
+  const dup = pending().find(p=>p.type==='schedule' && JSON.stringify(p.payload.days)===JSON.stringify(toIds(best.days)));
+  if (dup){ say(A, `Best: ${best.label}, ${best.sim.shoot_days} days, ${signed(best.sim.change_vs_committed)}. ${dup.id.toUpperCase()} already proposes this stripboard, so no duplicate was submitted.`); run.covered=true; return best; }
+  say(A, `Best: ${best.label}, ${best.sim.shoot_days} days, ${signed(best.sim.change_vs_committed)}. Submitting for approval.`);
+  try{
+    T(A,'submit_proposal',{agent:A, kind:'schedule', title:`${best.label}: ${cur} → ${best.sim.shoot_days} shoot days`,
+      rationale:`Tested ${results.length} stripboards. ${results.map(r=>`${r.label}: ${r.sim.shoot_days} days, ${money(r.sim.budget_total)}`).join('; ')}. Picked the fewest days, then the lowest cost.`, days:best.days});
+  }catch(e){}
+  return best;
+}
+async function agentBudget(run, T, say, pause, best, snap){
+  const A='Budget Analyst';
+  const m = run.goal.replace(/,/g,'').match(/\$?\s*(\d+(?:\.\d+)?)\s*(k|K|000)?/);
+  let target = null;
+  if (m){ let v=Number(m[1]); if (m[2] && /k/i.test(m[2])) v*=1000; if (v>=1000) target=v; }
+  const now = snap.budget_total, projected = best ? best.sim.budget_total : now;
+  say(A, `Committed budget ${money(now)}. ${best?`With the schedule proposal it would be ${money(projected)}.`:'No schedule saving available.'}${target?` Target ${money(target)}.`:''}`);
+  if (!target){
+    const lines = Object.entries(snap.budget_lines).filter(([k])=>k!=='cont').sort((a,b)=>b[1]-a[1]);
+    say(A, `Largest lines: ${lines.slice(0,3).map(([k,v])=>`${ACCOUNTS.find(a=>a[0]===k)[1]} ${money(v)}`).join(', ')}. Crew and equipment scale with shoot days, so the schedule is the main lever.`);
+    return;
+  }
+  const gap = projected - target;
+  if (gap<=0){ say(A, `Target met if the schedule proposal is approved, with ${money(-gap)} to spare.`); return; }
+  await pause();
+  const pct = S.committed.contingencyPct, sub = projected - Math.round((projected/(1+pct/100))*(pct/100));
+  const needPct = Math.floor(((target/sub)-1)*100);
+  if (needPct>=8 && needPct<pct){
+    const sim = T(A,'simulate_budget',{contingency_pct:needPct});
+    say(A, `Closing the remaining ${money(gap)} needs contingency at ${needPct}%. That reduces risk cover, so it is flagged for your decision.`);
+    try{ T(A,'submit_proposal',{agent:A, kind:'contingency', title:`Lower contingency ${pct}% → ${needPct}% to reach ${money(target)}`,
+      rationale:`After the schedule saving the budget is ${money(projected)}, ${money(gap)} over target. Contingency at ${needPct}% closes it on its own (${signed(sim.change_vs_committed)} on today's schedule). This reduces weather and overrun cover.`, contingency_pct:needPct}); }catch(e){}
+  } else {
+    say(A, `A ${money(gap)} gap remains. Closing it safely means cutting scope, so that decision goes to a person.`);
+    try{ T(A,'submit_proposal',{agent:A, kind:'note', title:`Decide how to close a ${money(gap)} gap to ${money(target)}`,
+      rationale:`Schedule savings are not enough, and contingency would drop below 8%. Options for the producer: drop or merge a location, trim a night exterior, or renegotiate a rate.`,
+      action:`Producer to choose a scope cut worth ${money(gap)} or accept the higher budget.`}); }catch(e){}
+  }
+}
+async function agentReplica(run, T, say, pause){
+  const A='Post-production Agent', st=S.committed, g=run.goal.toUpperCase();
+  const scM = run.goal.match(/sc(?:ene)?\.?\s*(\d+)/i);
+  let role = Object.keys(st.cast).find(r=>g.includes(r));
+  let scenes = scM ? [Number(scM[1])] : [];
+  if (!role && scenes.length){ const s=st.scenes.find(x=>x.num===scenes[0]); role = s && s.cast[s.cast.length-1]; }
+  if (role && !scenes.length){ const s=st.scenes.find(x=>x.cast.includes(role)); if (s) scenes=[s.num]; }
+  if (!role){ say(A, 'Could not tell which role needs a replica. Name the role or scene.'); return; }
+  say(A, `Replica request for ${role}${scenes.length?` in Sc ${scenes.join(', ')}`:''}. Checking likeness consent before anything else.`);
+  await pause();
+  const c = T(A,'check_consent',{role});
+  await pause();
+  if (c.valid){
+    try{ T(A,'submit_proposal',{agent:A, kind:'replica', role, scenes, title:`Create a digital replica of ${c.performer} (${role}) for Sc ${scenes.join(', ')}`,
+      rationale:`Consent is valid (${c.reason}). Use is limited to the listed scenes. A person must still approve the build.`}); }catch(e){}
+  } else {
+    say(A, `Blocked: ${c.reason} No replica will be requested. Asking for a consent record instead.`);
+    await pause();
+    try{ T(A,'submit_proposal',{agent:A, kind:'note', title:`Request replica consent for ${c.performer||role}`,
+      rationale:`${c.reason} Without a signed record that covers digital replica, editorial should plan a pickup day or a cutaway instead.`,
+      action:`Business Affairs to request a signed consent record covering digital replica for ${c.performer||role}, limited to Sc ${scenes.join(', ')||'TBD'}.`}); }catch(e){}
+  }
+}
+async function agentRisk(run, T, say, pause){
+  const st=S.committed, C='Casting Agent', B='Budget Analyst';
+  const lead = Object.entries(st.cast).sort((a,b)=>b[1].rate-a[1].rate)[0];
+  const extNight = st.scenes.filter(s=>s.ie==='EXT'&&s.dn==='night');
+  say(C, `Night exteriors: ${extNight.length? extNight.map(s=>'Sc '+s.num).join(', '):'none'}. Lead role: ${lead?lead[0]:'none'}.`);
+  await pause();
+  const dblRole = lead ? 'STUNT DBL '+lead[0] : null;
+  const leadNight = extNight.filter(s=>lead && s.cast.includes(lead[0]));
+  if (leadNight.length && !st.cast[dblRole] && !pending().some(p=>p.type==='cast_add'&&p.payload.character===dblRole)){
+    const c=T(C,'check_consent',{performer:'Sample Stunt Performer'});
+    try{ T(C,'submit_proposal',{agent:C, kind:'cast_add', role:dblRole, performer:'Sample Stunt Performer', day_rate:1300, scenes:leadNight.map(s=>s.num),
+      title:`Add a stunt double for ${lead[0]} on night exteriors`,
+      rationale:`${lead[0]} works on a wet waterfront at night in ${leadNight.map(s=>'Sc '+s.num).join(', ')}. A double covers the edge work. The double has a likeness-only record, so no replica use is implied.`}); }catch(e){}
+  } else { say(C, 'Night exterior cover is already in place or proposed.'); run.covered=true; }
+  await pause();
+  const risky = st.scenes.filter(s=>s.ie==='EXT'||s.dn==='night').length;
+  say(B, `${risky} of ${st.scenes.length} scenes are exterior or night. Contingency is ${st.contingencyPct}%.`);
+  if (risky>=3 && st.contingencyPct<12 && !pending().some(p=>p.type==='contingency')){
+    const sim=T(B,'simulate_budget',{contingency_pct:12});
+    try{ T(B,'submit_proposal',{agent:B, kind:'contingency', contingency_pct:12, title:`Raise contingency ${st.contingencyPct}% → 12% for weather exposure`,
+      rationale:`${risky} exterior or night scenes on the waterfront. Weather holds are the largest uncovered risk. Cost ${signed(sim.change_vs_committed)}.`}); }catch(e){}
+  } else { say(B, 'Contingency already covers the weather exposure, or a change is pending.'); run.covered=true; }
+}
+async function agentRevoked(run, T, say, pause){
+  const A='Post-production Agent', t=S.talent.find(x=>x.id===run.ctx.talentId);
+  say(A, `Consent revoked for ${t.name}. Checking replica exposure.`);
+  await pause();
+  T(A,'check_consent',{performer:t.name});
+  const pend = pending().filter(p=>p.type==='replica'&&p.payload.talentId===t.id);
+  if (pend.length) say(A, `${pend.map(p=>p.id.toUpperCase()).join(', ')} can no longer be approved. Left in the inbox for a person to reject with a reason.`);
+  const used = S.committed.replicas.filter(r=>r.talentId===t.id);
+  if (used.length){
+    await pause();
+    try{ T(A,'submit_proposal',{agent:A, kind:'note', title:`Suspend use of the approved replica of ${t.name}`,
+      rationale:`Consent was revoked on ${t.consent.revoked}. ${used.length} approved replica${used.length>1?'s are':' is'} on file. Assets should be quarantined and the affected scenes re-planned.`,
+      action:`Post supervisor to quarantine replica assets for ${t.name} and plan alternative coverage. Legal to confirm obligations under the revoked record.`}); }catch(e){}
+  } else say(A, 'No approved replica of this performer exists. No further action.');
+}
+
+/* Claude-driven orchestrator: the viewer's Claude plans and calls the same tools */
+async function claudeRun(run){
+  const ctl = new AbortController(); run.ctl = ctl;
+  const O='Executive Orchestrator';
+  step(run, O, 'think', 'Planning with Claude. Tool calls appear below as they happen.');
+  const prompt = `You are the Executive Orchestrator inside Method Machine Studio, a film production operating system, working on the sample project LOW TIDE. A producer has given you a goal. Work like an agent: plan, use the tools to simulate options, then submit proposals on behalf of the right department agent.
+
+Rules:
+- You cannot apply, approve or commit anything. submit_proposal only queues a proposal for a person to approve.
+- Ownership: schedule → Schedule Optimizer; contingency → Budget Analyst; cast_add → Casting Agent; replica → Post-production Agent; note (a task for a person, no data change) → any agent.
+- Simulate a schedule before proposing it. Check consent before any replica. If consent is not valid, do not submit a replica; submit a note asking Business Affairs for a signed record.
+- At most ${LIMITS.proposals} proposals and ${LIMITS.toolCalls} tool calls. Prefer fewer, better proposals. Do not repeat a pending proposal.
+- All figures are sample data. Use only the data below; do not invent performers, rates or facts.
+- Finish with 2-4 plain sentences for the producer: what you found, what you proposed (by proposal id), and what needs their decision.
+
+Project data (JSON):
+${JSON.stringify(snapshot())}
+
+Goal: ${run.goal}`;
+  const tools = ['simulate_schedule','simulate_budget','check_consent','submit_proposal'].map(name=>({
+    name, description:TOOL_DEFS[name].description, inputSchema:TOOL_DEFS[name].schema,
+    execute:(input, context)=>{ if (context.signal.aborted) throw new Error('Stopped.'); return callTool(run, O, name, input); }
+  }));
+  const res = await S.ai.sample(prompt, {tools, signal:ctl.signal, onText:({text})=>{ run.narration=text; render(); }});
+  run.summary = res.text.split(/\n\s*\n/).filter(Boolean).pop() || res.text;
+  step(run, O, 'done', run.proposals.length ? `${run.proposals.length} proposal(s) queued: ${run.proposals.map(x=>x.toUpperCase()).join(', ')}. Nothing applied.` : 'Finished without proposals.');
+}
+
+async function startRun(goal, opts){
+  opts = opts || {};
+  goal = String(goal||'').trim(); if (!goal) return;
+  if (S.ai.running){ if (opts.auto) S.ai.queue.push([goal,opts]); else toast('An agent run is in progress. Stop it or wait for it to finish.', true); return; }
+  const run = {id:nextId('r'), goal, mode: opts.auto ? 'auto' : (S.ai.available && S.ai.useClaude ? 'claude' : 'local'),
+    trigger: opts.trigger || 'You', ctx: opts.ctx || null, steps:[], proposals:[], toolCalls:0, status:'running', started:nowT(), narration:''};
+  S.runs.unshift(run); S.ai.running = run; S.ui.selectedRun = run.id;
+  log(run.mode==='auto'?'Executive Orchestrator':'You', `${run.mode==='auto'?'Started automatically':'Started agent run'} ${run.id.toUpperCase()}: ${goal}`);
+  render();
+  try{
+    if (run.mode==='claude'){
+      try{ await claudeRun(run); }
+      catch(e){
+        const code = e && e.code;
+        if (code==='cancelled'){ run.status='stopped'; step(run,'Executive Orchestrator','guard','Stopped by you. Proposals already queued stay in the inbox.'); }
+        else if (['not_granted','sampling_disabled','tools_unavailable','not_declared','capability_disabled','capability_removed'].includes(code)){
+          S.ai.available=false; step(run,'Executive Orchestrator','error',`Claude is not available in this view (${code}). Continuing with the built-in planner.`);
+          run.mode='local'; await localRun(run);
+        } else if (code==='rate_limited'){ run.status='error'; step(run,'Executive Orchestrator','error','Claude usage limit reached. Try again later, or switch to the built-in planner.'); }
+        else { run.status='error'; step(run,'Executive Orchestrator','error',`The run was interrupted (${code||'error'}). Any proposals already queued stay in the inbox.`); }
+      }
+    } else await localRun(run);
+    if (run.status==='running') run.status = run.stop ? 'stopped' : 'done';
+    if (run.stop && run.mode!=='claude') step(run,'Executive Orchestrator','guard','Stopped by you. Proposals already queued stay in the inbox.');
+  } finally {
+    S.ai.running = null; render();
+    if (run.mode!=='auto' && run.proposals.length) toast(`${run.proposals.length} new proposal${run.proposals.length>1?'s':''} waiting for approval.`);
+    const q = S.ai.queue.shift(); if (q) setTimeout(()=>startRun(q[0], q[1]), 300);
+  }
+}
+function stopRun(){ const r=S.ai.running; if (!r) return; r.stop=true; if (r.ctl) r.ctl.abort(); }
+
+/* ---------------- intake: read any package, break it all down at once ---------------- */
+const IMG_EXT = ['jpg','jpeg','png','webp','gif'];
+const VID_EXT = ['mp4','mov','webm','m4v'];
+const KIND_INFO = {
+  script:{label:'Script', group:'Scripts'}, storyboard:{label:'Storyboard', group:'Storyboards'},
+  reference:{label:'Visual reference', group:'Visual references'}, document:{label:'Document', group:'Other documents'},
+  budget:{label:'Budget export', group:'Routed to platforms'}, schedule:{label:'Schedule export', group:'Routed to platforms'}
+};
+const HEAD_TEST = /^\s*(?:\d+[A-Z]?\s+)?(INT\.|EXT\.|INT\s|EXT\s|INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\/E)/im;
+
+/* turn a list of paragraphs into screenplay text the parser reads: blank line after each block, none between a cue and its dialogue */
+function paragraphsToScreenplay(paras){
+  const out=[];
+  paras.map(p=>p.replace(/\s+/g,' ').trim()).filter(Boolean).forEach(p=>{
+    out.push(p);
+    const isCue = p===p.toUpperCase() && /[A-Z]/.test(p) && p.length<38 && !HEAD_TEST.test(p) && !/TO:$/.test(p);
+    const isParen = /^\(.*\)$/.test(p);
+    if (!isCue && !isParen) out.push('');
+  });
+  return out.join('\n');
+}
+function fdxToText(xml){
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('This .fdx file is not valid XML.');
+  const out=[];
+  for (const p of doc.getElementsByTagName('Paragraph')){
+    const type = p.getAttribute('Type')||'Action';
+    const txt = [...p.getElementsByTagName('Text')].map(t=>t.textContent).join('').replace(/\s+/g,' ').trim();
+    if (!txt) continue;
+    if (type==='Scene Heading'){ out.push(txt.toUpperCase(),''); }
+    else if (type==='Character'){ out.push(txt.toUpperCase()); }
+    else if (type==='Parenthetical'){ out.push(txt); }
+    else { out.push(txt,''); }
+  }
+  return out.join('\n');
+}
+function fountainToText(t){
+  return t.replace(/\r/g,'').split('\n').map(l=>{
+    const s=l.trim();
+    if (/^\.[A-Za-z]/.test(s) && !/^\.\./.test(s)) return s.slice(1).toUpperCase();   // forced scene heading
+    if (/^@/.test(s)) return s.slice(1).toUpperCase();                                 // forced character
+    if (/^(>|<|=|~|\[\[|\/\*|\*\/)/.test(s)) return '';                                // centred text, synopses, notes, boneyard
+    return l.replace(/\s*#[\w.\-]+#\s*$/,'');                                          // scene numbers
+  }).join('\n');
+}
+async function unzipEntry(buf, wanted){
+  const dv=new DataView(buf); let eocd=-1;
+  for (let i=buf.byteLength-22; i>=Math.max(0, buf.byteLength-66000); i--) if (dv.getUint32(i,true)===0x06054b50){ eocd=i; break; }
+  if (eocd<0) throw new Error('Not a valid .docx (zip) file.');
+  const count=dv.getUint16(eocd+10,true); let p=dv.getUint32(eocd+16,true);
+  for (let k=0;k<count;k++){
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nlen=dv.getUint16(p+28,true), elen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true), loff=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(buf,p+46,nlen));
+    if (name===wanted){
+      const start=loff+30+dv.getUint16(loff+26,true)+dv.getUint16(loff+28,true);
+      const data=new Uint8Array(buf,start,csize);
+      if (method===0) return new TextDecoder().decode(data);
+      const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      return new TextDecoder().decode(out);
+    }
+    p+=46+nlen+elen+clen;
+  }
+  throw new Error(`${wanted} not found in the file.`);
+}
+async function docxToText(buf){
+  const xml = await unzipEntry(buf, 'word/document.xml');
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const paras = [...doc.getElementsByTagName('w:p')].map(p=>[...p.getElementsByTagName('w:t')].map(t=>t.textContent).join(''));
+  return paragraphsToScreenplay(paras);
+}
+/* best-effort PDF text: inflate content streams, read text-showing operators. Works for simple text PDFs (e.g. Courier screenplays); not scans or subset-encoded fonts. */
+async function pdfToText(buf){
+  const bytes=new Uint8Array(buf); const raw=new TextDecoder('latin1').decode(bytes);
+  const re=/stream\r?\n/g; let m; const chunks=[];
+  while ((m=re.exec(raw))){
+    const start=m.index+m[0].length; let end=raw.indexOf('endstream', start); if (end<0) break;
+    const stop=end; while (end>start && (bytes[end-1]===10||bytes[end-1]===13)) end--;
+    const dict=raw.slice(Math.max(0,m.index-400), m.index);
+    let txt=null;
+    if (/\/FlateDecode/.test(dict.slice(dict.lastIndexOf('<<')))){
+      try{ const out=await new Response(new Blob([bytes.slice(start,end)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(); txt=new TextDecoder('latin1').decode(out); }catch(e){ txt=null; }
+    } else if (!/\/Filter/.test(dict.slice(dict.lastIndexOf('<<')))) txt=raw.slice(start,end);
+    if (txt && /BT[\s\S]*?ET/.test(txt)) chunks.push(txt);
+    re.lastIndex=stop;
+  }
+  const unesc = s => s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g,(a,c)=>({n:'\n',r:'',t:' ',b:'',f:'','(':'(',')':')','\\':'\\'}[c] ?? String.fromCharCode(parseInt(c,8))));
+  const lines=[]; let cur='';
+  const tok=/\[((?:\\.|[^\]])*)\]\s*TJ|\(((?:\\.|[^\\)])*)\)\s*(?:Tj|'|")|(-?[\d.]+)\s+(-?[\d.]+)\s+(?:Td|TD)|(-?[\d.]+\s+){5}(-?[\d.]+)\s+Tm|T\*|ET/g;
+  for (const c of chunks){
+    let t; tok.lastIndex=0;
+    while ((t=tok.exec(c))){
+      if (t[1]!==undefined){ cur += (t[1].match(/\(((?:\\.|[^\\)])*)\)/g)||[]).map(x=>unesc(x.slice(1,-1))).join(''); }
+      else if (t[2]!==undefined){ cur += unesc(t[2]); }
+      else if (t[4]!==undefined){ const dy=Math.abs(Number(t[4])); if (dy>0.5){ lines.push(cur); cur=''; if (dy>15) lines.push(''); } }
+      else { if (cur){ lines.push(cur); cur=''; } }
+    }
+    if (cur){ lines.push(cur); cur=''; }
+  }
+  return lines.join('\n').replace(/\n{3,}/g,'\n\n');
+}
+function parseCSV(text){
+  const rows=[]; let row=[], f='', q=false;
+  for (let i=0;i<text.length;i++){
+    const c=text[i];
+    if (q){ if (c==='"'){ if (text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if (c==='"') q=true; else if (c===','){ row.push(f); f=''; } else if (c==='\n'||c==='\r'){ if (c==='\r'&&text[i+1]==='\n') i++; row.push(f); f=''; if (row.some(x=>x.trim())) rows.push(row); row=[]; }
+    else f+=c;
+  }
+  row.push(f); if (row.some(x=>x.trim())) rows.push(row);
+  return rows.map(r=>r.map(x=>x.trim()));
+}
+function sceneFromName(name){
+  const m = name.match(/(?:^|[^a-z])(?:sc|scene|s)[ _\-.]?0*(\d{1,3})(?![0-9])/i);
+  return m ? Number(m[1]) : null;
+}
+const normLoc = s => s.toLowerCase().replace(/[^a-z0-9]/g,'');
+
+async function addFiles(fileList, opts){
+  opts = opts || {};
+  const added=[];
+  for (const file of fileList){
+    const name=file.name, ext=(name.split('.').pop()||'').toLowerCase();
+    const f={id:nextId('f'), name, size:file.size, ext, kind:'document', status:'read', note:'', scenes:[], match:'', sample:!!opts.sample, blob:null, url:null, text:null};
+    try{
+      if (IMG_EXT.includes(ext)){
+        f.blob=file; f.url=URL.createObjectURL(file);
+        f.kind = /(^|[^a-z])(sb|storyboard|board|panel|frame|shot)([^a-z]|$)/i.test(name) ? 'storyboard' : 'reference';
+        const n=sceneFromName(name); if (n){ f.scenes=[n]; f.match='file name'; }
+      } else if (VID_EXT.includes(ext)){
+        f.url=URL.createObjectURL(file); f.kind='reference'; f.video=true;
+        const n=sceneFromName(name); if (n){ f.scenes=[n]; f.match='file name'; }
+      } else if (ext==='fdx'){ f.text=fdxToText(await file.text()); f.kind='script'; }
+      else if (ext==='fountain'||ext==='spmd'){ f.text=fountainToText(await file.text()); f.kind='script'; }
+      else if (['txt','md','text'].includes(ext)){ const t=await file.text(); f.text=fountainToText(t); f.kind = HEAD_TEST.test(t) ? 'script' : 'document'; if (f.kind==='document') f.note='No scene headings found. Kept as a document.'; }
+      else if (ext==='docx'){ f.text=await docxToText(await file.arrayBuffer()); f.kind = HEAD_TEST.test(f.text) ? 'script' : 'document'; if (f.kind==='document') f.note='Read the text, but found no scene headings.'; }
+      else if (ext==='pdf'){
+        let t=''; try{ t=await pdfToText(await file.arrayBuffer()); }catch(e){}
+        if (HEAD_TEST.test(t)){ f.text=t; f.kind='script'; f.note='Text read from PDF. Check the scene list against the original.'; }
+        else { f.kind='document'; f.status='unreadable'; f.note='Could not read screenplay text from this PDF (it may be scanned or use embedded fonts). Export it as .fdx, .fountain or .docx.'; }
+      }
+      else if (ext==='csv'||ext==='tsv'){
+        let t=await file.text(); if (ext==='tsv') t=t.replace(/\t/g,',');
+        const rows=parseCSV(t), head=(rows[0]||[]).map(h=>h.toLowerCase());
+        const has = w => head.some(h=>h.includes(w));
+        if (has('scene') && has('day')){ f.kind='schedule'; f.rows=rows; linkSchedule(f); }
+        else if ((has('budget')||has('amount')||has('estimate')) && (has('account')||has('category')||has('line')||has('description'))){ f.kind='budget'; f.rows=rows; linkBudget(f); }
+        else { f.kind='document'; f.note='A spreadsheet that is not a budget or schedule export.'; }
+      }
+      else if (['xlsx','xls','mbd','mbb','mms','sex','numbers'].includes(ext)){ f.kind='document'; f.status='unreadable'; f.note='Budget and schedule files link through Connected platforms. Export a CSV to link it here.'; }
+      else { f.kind='document'; f.status='stored'; f.note='Stored with the package. Not read by the breakdown.'; }
+    }catch(e){ f.kind='document'; f.status='unreadable'; f.note=String(e.message||e); }
+    S.intake.files.push(f); added.push(f);
+  }
+  S.intake.report = null; S.intake.stage = -1;
+  render();
+  return added;
+}
+
+/* budget and schedule come from connected platforms, not from the script package */
+function linkSchedule(f){
+  const head=f.rows[0].map(h=>h.toLowerCase()), di=head.findIndex(h=>h.includes('day')), si=head.findIndex(h=>h.includes('scene'));
+  const byDay=new Map(), problems=[];
+  f.rows.slice(1).forEach((r,i)=>{ const d=Number(String(r[di]).replace(/\D/g,'')), s=Number(String(r[si]).replace(/^\D+/,'').replace(/\D.*$/,''));
+    if (!d||!s){ problems.push(`Row ${i+2} has no day or scene number.`); return; }
+    if (!byDay.has(d)) byDay.set(d,[]); byDay.get(d).push(s); });
+  const days=[...byDay.keys()].sort((a,b)=>a-b).map(k=>byDay.get(k));
+  S.links.schedule={file:f.name, days, problems, proposed:null};
+}
+function linkBudget(f){
+  const head=f.rows[0].map(h=>h.toLowerCase());
+  const ai=head.findIndex(h=>/account|category|line|description/.test(h)), bi=head.findIndex(h=>/budget|amount|estimate/.test(h)), ci=head.findIndex(h=>/actual|spent|cost to date/.test(h));
+  const num = v => Number(String(v||'').replace(/[^0-9.\-]/g,''))||0;
+  const map = a => { a=a.toLowerCase(); return /cast|talent|actor/.test(a)?'cast':/crew|labor/.test(a)?'crew':/camera|grip|electric|equip|lighting/.test(a)?'equip':/locat/.test(a)?'loc':/art|prop|vehicle|set dec/.test(a)?'props':/vfx|replica|visual effect/.test(a)?'vfx':/post/.test(a)?'post':/contingen/.test(a)?'cont':null; };
+  const rows=f.rows.slice(1).filter(r=>r[ai]).map(r=>({account:r[ai], budget:num(r[bi]), actual:ci>=0?num(r[ci]):null, key:map(r[ai])}));
+  S.links.budget={file:f.name, rows, total:rows.reduce((a,r)=>a+r.budget,0), actual:rows.reduce((a,r)=>a+(r.actual||0),0)};
+}
+function proposeLinkedSchedule(){
+  const L=S.links.schedule; if (!L) return;
+  let days; try{ days=toIds(L.days); }catch(e){ toast(`Can't propose this schedule: ${e.message}`, true); return; }
+  pending().filter(p=>p.type==='schedule'&&p.imported).forEach(p=>p.status='withdrawn');
+  const p={id:nextId('p'), agent:'Schedule import', type:'schedule', status:'pending', agentCost:0, imported:true,
+    title:`Use the schedule from ${L.file} (${days.length} shoot days)`, why:`Imported from a scheduling platform export. The day order is kept as exported.`, payload:{days}};
+  S.proposals.unshift(p); L.proposed=p.id; log('You', `Linked ${L.file} and sent its schedule for approval.`);
+  toast('Schedule sent to the approvals inbox.'); render();
+}
+
+/* the one-click breakdown */
+function buildReport(){
+  const files=S.intake.files;
+  const scripts=files.filter(f=>f.kind==='script'&&f.text).sort((a,b)=>a.name.localeCompare(b.name, undefined, {numeric:true}));
+  if (!scripts.length) return null;
+  const text = scripts.map(f=>f.text).join('\n\n');
+  const scenes = parseScript(text);
+  const images = files.filter(f=>f.kind==='storyboard'||f.kind==='reference');
+  // match visuals: by scene number in file name, else by location name in file name; keep anything you or Claude assigned
+  images.forEach(f=>{
+    if (f.match==='you'||f.match==='Claude') return;
+    const n=sceneFromName(f.name);
+    if (n && scenes.some(s=>s.num===n)){ f.scenes=[n]; f.match='file name'; return; }
+    const hit=[...new Set(scenes.map(s=>s.loc))].filter(l=>normLoc(f.name).includes(normLoc(l).replace(/s$/,'')));
+    if (hit.length){ f.scenes=scenes.filter(s=>hit.includes(s.loc)).map(s=>s.num); f.match='location'; return; }
+    f.scenes=[]; f.match='';
+  });
+  const cast={}, locs={}, elements={props:{}}, ages={};
+  ELEMENT_CATS.forEach(([k])=>elements[k]={});
+  scenes.forEach(s=>{
+    s.cast.forEach(c=>{ (cast[c]=cast[c]||{name:c, scenes:[], first:s.num}).scenes.push(s.num); });
+    const L=(locs[s.loc]=locs[s.loc]||{loc:s.loc, ie:new Set(), dn:new Set(), scenes:[], eighths:0});
+    L.ie.add(s.ie); L.dn.add(s.dn); L.scenes.push(s.num); L.eighths+=s.eighths;
+    s.props.forEach(p=>(elements.props[p]=elements.props[p]||[]).push(s.num));
+    ELEMENT_CATS.forEach(([k])=>(s.elements[k]||[]).forEach(v=>(elements[k][v]=elements[k][v]||[]).push(s.num)));
+    Object.assign(ages, s.ages||{});
+  });
+  const boards = n => images.filter(f=>f.kind==='storyboard'&&f.scenes.includes(n));
+  const flags=[];
+  scenes.filter(s=>!boards(s.num).length).forEach(s=>flags.push({sev:'warn', text:`Sc ${s.num} (${s.loc}) has no storyboard.`}));
+  Object.entries(ages).forEach(([n,a])=>{ if (/^\d+$/.test(a) && Number(a)<18) flags.push({sev:'bad', text:`${n} is ${a}. A minor on set needs a guardian, a work permit and limited hours.`}); });
+  scenes.filter(s=>s.ie==='EXT'&&s.dn==='night').forEach(s=>flags.push({sev:'warn', text:`Sc ${s.num} is a night exterior at ${s.loc}. Plan lighting, weather cover and a turnaround.`}));
+  scenes.filter(s=>(s.elements.stunts||[]).length).forEach(s=>flags.push({sev:'bad', text:`Sc ${s.num} has stunt action (${s.elements.stunts.join(', ')}). Needs a stunt coordinator.`}));
+  scenes.filter(s=>(s.elements.vehicles||[]).length && s.ie==='EXT').forEach(s=>flags.push({sev:'warn', text:`Sc ${s.num} uses a picture vehicle outside (${s.elements.vehicles.join(', ')}). Check road or harbor permits.`}));
+  scenes.filter(s=>(s.elements.animals||[]).length).forEach(s=>flags.push({sev:'warn', text:`Sc ${s.num} has animals (${s.elements.animals.join(', ')}). Needs a wrangler.`}));
+  Object.values(cast).filter(c=>c.scenes.length===1).forEach(c=>flags.push({sev:'info', text:`${c.name} appears only in Sc ${c.scenes[0]}. Likely a day player.`}));
+  files.filter(f=>f.status==='unreadable').forEach(f=>flags.push({sev:'warn', text:`${f.name}: ${f.note}`}));
+  images.filter(f=>!f.scenes.length).forEach(f=>flags.push({sev:'info', text:`${f.name} is not matched to a scene. Assign it under Visuals.`}));
+  const eighths=scenes.reduce((a,s)=>a+s.eighths,0);
+  return {text, scripts:scripts.map(f=>f.name), scenes, cast:Object.values(cast), locs:Object.values(locs).map(l=>({...l, ie:[...l.ie].join('/'), dn:[...l.dn].join('/')})),
+    elements, flags, eighths, images:images.length, boarded:scenes.filter(s=>boards(s.num).length).length, ages};
+}
+async function breakDownEverything(){
+  const rep = buildReport();
+  if (!rep){ toast('Add at least one readable script (.fdx, .fountain, .docx, .txt or a text PDF).', true); return; }
+  S.intake.report = rep; S.intake.stage = 0; S.ui.reportTab = 'scenes';
+  const elCount = Object.values(rep.elements).reduce((a,o)=>a+Object.keys(o).length,0);
+  const stages = [
+    ['Intake Agent', `Sorted ${S.intake.files.length} files: ${groupCounts()}`],
+    ['Script Reader', `Read ${rep.scripts.length} script file${rep.scripts.length>1?'s':''} · ${pages(rep.eighths)} pages`],
+    ['Breakdown Agent', `${rep.scenes.length} scenes · ${elCount} elements tagged`],
+    ['Casting Agent', `${rep.cast.length} speaking or introduced roles`],
+    ['Locations Agent', `${rep.locs.length} locations · ${rep.scenes.filter(s=>s.dn==='night').length} night scenes`],
+    ['Visual Agent', `${rep.images} images · storyboards cover ${rep.boarded} of ${rep.scenes.length} scenes`],
+    ['Continuity & Risk', `${rep.flags.length} flags for review`]
+  ];
+  S.intake.stages = stages;
+  const run={id:nextId('r'), goal:'Break down the uploaded package', mode:'local', trigger:'Intake', ctx:null, steps:[], proposals:[], toolCalls:0, status:'running', started:nowT(), narration:''};
+  S.runs.unshift(run);
+  render();
+  for (let i=0;i<stages.length;i++){
+    await new Promise(r=>setTimeout(r, 110));
+    S.intake.stage = i+1; run.steps.push({who:stages[i][0], kind:'obs', text:stages[i][1], t:nowT()}); render();
+  }
+  S.parsed = rep.scenes; S.ui.scriptText = rep.text;
+  run.status='done'; run.steps.push({who:'Executive Orchestrator', kind:'done', text:'Breakdown ready for review. Nothing is applied until you send it for approval and approve it.', t:nowT()});
+  log('Breakdown Agent', `Broke down ${rep.scripts.length} script file(s), ${rep.scenes.length} scenes, ${rep.images} images. Waiting for review.`);
+  render();
+}
+function groupCounts(){
+  const c={}; S.intake.files.forEach(f=>{ const g=KIND_INFO[f.kind].group; c[g]=(c[g]||0)+1; });
+  return Object.entries(c).map(([g,n])=>`${n} ${g.toLowerCase()}`).join(', ');
+}
+function sceneVisuals(num){ return S.intake.files.filter(f=>(f.kind==='storyboard'||f.kind==='reference') && f.url && f.scenes.includes(num)); }
+
+/* optional: Claude looks at unmatched images and matches them to scenes */
+async function visualAgent(){
+  const rep=S.intake.report; if (!rep || !S.ai.sample || !S.ai.images) return;
+  const un=S.intake.files.filter(f=>f.blob && !f.scenes.length).slice(0, S.ai.images.maxCount||4);
+  if (!un.length){ toast('Every image is already matched to a scene.'); return; }
+  S.intake.visualBusy=true; render();
+  try{
+    const scenes=rep.scenes.map(s=>({scene:s.num, heading:`${s.ie}. ${s.loc} - ${s.tod}`, cast:s.cast, elements:[...s.props, ...Object.values(s.elements).flat()]}));
+    const ans = await S.ai.sample.json(`You are the Visual Agent in a film production tool. You get ${un.length} images from a production package, in order (image 1 = ${un.map((f,i)=>`#${i+1} "${f.name}"`).join(', ')}). Match each image to the screenplay scene it most likely depicts, using the scene list below. If you are not reasonably sure, use null.
+Scenes (JSON): ${JSON.stringify(scenes)}
+Reply with only a JSON array: [{"image":1,"scene":5 or null,"kind":"storyboard" or "reference","description":"under 12 words"}]`, {images: un.map(f=>f.blob)});
+    let n=0;
+    (Array.isArray(ans)?ans:[]).forEach(a=>{ const f=un[Number(a.image)-1]; if (!f) return;
+      f.desc = String(a.description||'').slice(0,120);
+      if (a.kind==='storyboard'||a.kind==='reference') f.kind=a.kind;
+      const sc=Number(a.scene); if (sc && rep.scenes.some(s=>s.num===sc)){ f.scenes=[sc]; f.match='Claude'; n++; } });
+    toast(`Visual Agent matched ${n} of ${un.length} images. Check them under Visuals.`);
+    log('Visual Agent', `Matched ${n} of ${un.length} unassigned images to scenes with Claude.`);
+  }catch(e){ toast(e && e.code==='not_granted' ? 'Claude was not allowed, so images stay unassigned.' : 'The Visual Agent could not finish. Assign images by hand.', true); }
+  S.intake.visualBusy=false;
+  S.intake.report = buildReport() || rep; render();
+}
+
+/* sample package: a script, storyboard frames, references and platform exports, generated in the page */
+function drawFrame(label, sub, night, seed){
+  const c=document.createElement('canvas'); c.width=480; c.height=270; const g=c.getContext('2d');
+  const sky=g.createLinearGradient(0,0,0,270); sky.addColorStop(0, night?'#0b1426':'#8a97a8'); sky.addColorStop(1, night?'#1b2a44':'#c9cfd7');
+  g.fillStyle=sky; g.fillRect(0,0,480,270);
+  g.strokeStyle=night?'#6f86b3':'#3a4554'; g.lineWidth=2;
+  const hz=150+(seed%3)*14; g.beginPath(); g.moveTo(0,hz); g.lineTo(480,hz-(seed%2)*18); g.stroke();
+  g.fillStyle=night?'#04070d':'#2a3340'; g.fillRect(60+seed*37%220, hz-70, 26, 70); g.beginPath(); g.arc(73+seed*37%220, hz-82, 13, 0, 7); g.fill();
+  if (seed%2){ g.fillRect(300, hz-18, 120, 18); g.fillRect(320, hz-34, 60, 16); }
+  if (night){ g.fillStyle='rgba(255,236,170,.85)'; g.beginPath(); g.arc(400, 50, 9, 0, 7); g.fill(); }
+  g.strokeStyle='#e6e9ee'; g.lineWidth=3; g.strokeRect(6,6,468,258);
+  g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(6,224,468,40); g.fillStyle='#fff'; g.font='bold 18px monospace'; g.fillText(label, 18, 250);
+  g.font='14px sans-serif'; g.fillText(sub, 170, 250);
+  return new Promise(r=>c.toBlob(b=>r(b),'image/png'));
+}
+async function loadSamplePackage(){
+  if (S.intake.loadingSample) return; S.intake.loadingSample=true;
+  const fountain = `Title: LOW TIDE\nCredit: Sample screenplay\nDraft: 4\n\n` + SAMPLE_SCRIPT.replace('INT. HARBOR OFFICE - NIGHT\n','INT. HARBOR OFFICE - NIGHT #1#\n');
+  const mk = (txt,name,type) => new File([txt], name, {type});
+  const frames = [
+    ['SC 01 · P1','Mara at the desk, rain on glass',true,1,'sb_sc01_p1.png'],
+    ['SC 02 · P1','Wide: pier under floodlights',true,2,'sb_sc02_p1.png'],
+    ['SC 02 · P2','Flashlight on the hull',true,3,'sb_sc02_p2.png'],
+    ['SC 05 · P1','Detective at the map',false,4,'sb_sc05_p1.png'],
+    ['SC 06 · P1','Flare at the end of the pier',true,5,'sb_sc06_p1.png'],
+    ['INSERT','Envelope on the seat',false,6,'storyboard_insert_envelope.png']
+  ];
+  const refs = [['REF','North Pier at night: sodium light, wet boards',true,7,'ref_north_pier_night.png'],['REF',"Mara's kitchen: morning palette",false,8,'ref_maras_kitchen_palette.png']];
+  const files=[mk(fountain,'LOW_TIDE_draft4.fountain','text/plain')];
+  for (const [a,b,n,s,name] of frames.concat(refs)) files.push(new File([await drawFrame(a,b,n,s)], name, {type:'image/png'}));
+  files.push(mk('Look book notes\n\nCold harbor palette. Practical light only at night. Keep the kitchen warm by contrast.\n','lookbook_notes.md','text/markdown'));
+  files.push(mk('day,scene,location\n1,3,MARA\'S KITCHEN\n1,7,MARA\'S KITCHEN\n2,1,HARBOR OFFICE\n2,5,HARBOR OFFICE\n3,4,HARBOR ROAD\n4,2,NORTH PIER\n4,6,NORTH PIER\n','LOW_TIDE_schedule_export.csv','text/csv'));
+  files.push(mk('account,budget,actual\nCast,19000,4800\nCrew,72000,21000\n"Camera, grip & electric",31000,6200\nLocations,9500,3900\nArt dept & props,2400,1350\nPost-production,38000,0\nContingency,17200,0\n','LOW_TIDE_budget_export.csv','text/csv'));
+  await addFiles(files, {sample:true});
+  S.intake.loadingSample=false; S.intake.sampleLoaded=true; render();
+}
+function clearIntake(){
+  S.intake.files.forEach(f=>{ if (f.url) URL.revokeObjectURL(f.url); });
+  S.intake.files=[]; S.intake.report=null; S.intake.stage=-1; S.parsed=null; render();
+}
+
+/* drag and drop, including whole folders */
+async function filesFromDrop(dt){
+  const out=[];
+  const items=[...(dt.items||[])].map(i=>i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!items.length) return [...dt.files];
+  const walk = entry => new Promise(res=>{
+    if (entry.isFile) entry.file(f=>{ out.push(f); res(); }, ()=>res());
+    else if (entry.isDirectory){ const r=entry.createReader(); const all=[]; const read=()=>r.readEntries(async es=>{ if (!es.length){ for (const e of all) await walk(e); res(); } else { all.push(...es); read(); } }, ()=>res()); read(); }
+    else res();
+  });
+  for (const e of items) await walk(e);
+  return out.filter(f=>!f.name.startsWith('.'));
+}
+document.addEventListener('dragover', e => { const z=e.target.closest&&e.target.closest('.dropzone'); if (z && e.dataTransfer && [...e.dataTransfer.types].includes('Files')){ e.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const z=e.target.closest&&e.target.closest('.dropzone'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+document.addEventListener('drop', async e => {
+  const z=e.target.closest&&e.target.closest('.dropzone'); if (!z || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault(); z.classList.remove('over');
+  const files=await filesFromDrop(e.dataTransfer); if (files.length) addFiles(files);
+});
+
+function linkedBudgetCard(bC){
+  const L=S.links.budget;
+  const rows=ACCOUNTS.map(([k,l])=>{ const ext=L.rows.filter(r=>r.key===k).reduce((a,r)=>a+r.budget,0); return [l, bC.lines[k], ext, bC.lines[k]-ext]; });
+  const unmapped=L.rows.filter(r=>!r.key);
+  return `<section class="card span-12"><div class="card-h"><h2>Linked budget</h2><span class="pill ok"><span class="dot"></span>${esc(L.file)}</span><span class="muted" style="font-size:12px">Platform budget compared with the Studio estimate from the script</span></div>
+    <div class="scroll-x"><table><thead><tr><th>Account</th><th class="n">Studio estimate</th><th class="n">Linked platform</th><th class="n">Difference</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td>${r[0]}</td><td class="n">${money(r[1])}</td><td class="n">${money(r[2])}</td><td class="n ${r[3]>0?'pos':r[3]<0?'neg':'dim'}">${r[3]?signed(r[3]):'·'}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td><td class="n">${money(bC.total)}</td><td class="n">${money(L.total)}</td><td class="n">${signed(bC.total-L.total)}</td></tr></tbody></table></div>
+    ${unmapped.length?`<p class="dim" style="font-size:12px">Not matched to an account: ${unmapped.map(r=>esc(r.account)).join(', ')}.</p>`:''}</section>`;
+}
+/* ---------------- rendering ---------------- */
+function render(){
+  const n = pending().length;
+  $('#topCount').textContent = n; $('#topCount').className = 'count' + (n?'':' zero');
+  $('#rail').innerHTML = SCREENS.map(([k,l],i)=>`<a href="#${k}" class="${S.ui.screen===k?'on':''}" ${S.ui.screen===k?'aria-current="page"':''}><span class="ix">0${i+1}</span>${l}${k==='approvals'&&n?`<span class="badge">${n}</span>`:''}${k==='agents'&&S.ai.running?'<span class="badge">●</span>':''}</a>`).join('') +
+    `<div class="foot">${S.ai.running?'<span style="color:var(--accent)">● Agents working</span><br>':''}Agents plan and propose. A person commits each change, and each decision is logged.</div>`;
+  if (S.ui.screen==='intake' && !S.intake.files.length && !S.intake.sampleLoaded && !S.intake.loadingSample) setTimeout(loadSamplePackage, 0);
+  const fn = {command:vCommand, intake:vIntake, agents:vAgents, script:vScript, schedule:vSchedule, budget:vBudget, approvals:vApprovals, billing:vBilling}[S.ui.screen];
+  $('#pane').innerHTML = fn();
+  renderDraftBar();
+}
+
+function renderDraftBar(){
+  const bar = $('#draftbar');
+  if (!S.draft){ bar.hidden = true; return; }
+  const {A,B} = impactRows(S.committed, S.draft);
+  const dd = B.nDays - A.nDays, dt = B.total - A.total;
+  bar.hidden = false;
+  bar.innerHTML = `<div><div class="eyebrow">Uncommitted draft${S.draftNote?' · '+esc(S.draftNote):''}</div>
+    <div class="delta">Shoot days ${A.nDays} → <b>${B.nDays}</b> <span class="${dd>0?'pos':dd<0?'neg':'muted'}">(${signedN(dd)})</span>
+    &nbsp;·&nbsp; Budget ${money(A.total)} → <b>${money(B.total)}</b> <span class="${dt>0?'pos':dt<0?'neg':'muted'}">(${signed(dt)})</span></div></div>
+    <div class="spacer"></div>
+    <div class="row">${S.ui.screen!=='budget'?'<button class="btn sm" data-go="budget">See budget lines</button>':''}${S.ui.screen!=='schedule'?'<button class="btn sm" data-go="schedule">See stripboard</button>':''}
+    <button class="btn" data-act="discard">Discard</button><button class="btn primary" data-act="commit">Commit change</button></div>`;
+}
+
+
+function vBilling(){
+  const used=S.agents.reduce((a,x)=>a+x.cost,0), pct=Math.min(100, used/PLAN.agentAllowance*100);
+  const renew = ME.cancel_at_period_end ? `Ends ${fmtDate(ME.current_period_end)}` : `Renews ${fmtDate(ME.current_period_end)}`;
+  return `
+  <div class="head"><div><div class="eyebrow">Account</div><h1>Plan &amp; Billing</h1>
+  <p>Method Machine Studio runs on one plan at $${PLAN.price} a month. Everything in this workspace is included.</p></div></div>
+  <div class="grid g-cc">
+    <section class="card span-7"><div class="card-h"><h2>${PLAN.name} plan</h2><span class="pill ok"><span class="dot"></span>${ME.subscription_status==='trialing'?'Trial':'Active'}</span></div>
+      <div class="kpis" style="margin-bottom:16px">
+        <div class="kpi"><div class="eyebrow">Price</div><div class="big">$${PLAN.price}<span class="dim" style="font-size:14px"> /mo</span></div></div>
+        <div class="kpi"><div class="eyebrow">Billing</div><div class="big" style="font-size:16px">${esc(renew)}</div></div>
+        <div class="kpi"><div class="eyebrow">Account</div><div style="font-size:13px;overflow-wrap:anywhere">${esc(ME.email||'—')}</div></div>
+      </div>
+      <ul class="incl" style="margin-top:0">
+        <li>Command Center for your production slate</li>
+        <li>Intake, script breakdown, schedule and budget</li>
+        <li>All 6 AI agents with approvals and consent guardrails</li>
+      </ul>
+      <div class="row">${ME.has_billing?'<button class="btn primary" data-act="portal">Manage billing</button>':''}<button class="btn" data-act="logout">Log out</button>
+        <span class="dim" style="font-size:12px">Update your card, get invoices or cancel in Stripe's billing portal.</span></div>
+    </section>
+    <section class="card span-5"><div class="card-h"><h2>AI usage this month</h2></div>
+      <div class="kpis" style="margin-bottom:12px"><div class="kpi"><div class="eyebrow">Used</div><div class="big">$${used.toFixed(2)}</div></div>
+        <div class="kpi"><div class="eyebrow">Allowance</div><div class="big dim">$${PLAN.agentAllowance.toFixed(2)}</div></div></div>
+      <div class="bar-track" style="height:8px"><div class="bar-a" style="top:0;bottom:0;width:${pct}%"></div></div>
+      <p class="dim" style="font-size:12px;margin:10px 0 0">Usage figures on this demo project are sample data.</p>
+    </section>
+  </div>`;
+}
+
+/* 1. Command Center */
+function vCommand(){
+  const st = S.committed, b = computeBudget(st), act = actualTotal();
+  const maxB = Math.max(...ACCOUNTS.map(([k])=>b.lines[k]), 1);
+  const P = pending();
+  const agentTotal = S.agents.reduce((a,x)=>a+x.cost,0);
+  const maxA = Math.max(...S.agents.map(a=>a.cost), 1);
+  const nightScenes = st.scenes.filter(s=>s.dn==='night').length;
+  const stages = ['Dev','Script','Prep','Shoot','Post','Release'];
+  const slate = [
+    {name:'LOW TIDE', note:'Feature · prep week 3 of 6', stage:2, pill:['Active','acc']},
+    {name:'LIGHTHOUSE (working title)', note:'Feature · treatment in review', stage:0, pill:['Development','']},
+    {name:'SALT YEAR', note:'Short · picture lock target in 4 weeks', stage:4, pill:['Post','']}
+  ];
+  return `
+  <div class="head"><div><div class="eyebrow">Executive</div><h1>Command Center</h1>
+  <p>One view of the slate. LOW TIDE is the live sample project, run by a team of AI agents that plan and propose while people decide. Its script, schedule, budget and consent records are linked, so a change in one updates the others.</p></div></div>
+  <div class="grid g-cc">
+    <section class="card span-4"><div class="card-h"><h2>Slate status</h2><span class="pill">3 projects</span></div>
+      <div class="slate">${slate.map(p=>`<div class="slate-row"><div><b>${p.name}</b><div class="muted" style="font-size:12px">${p.note}</div></div>
+        <div><span class="pill ${p.pill[1]}">${p.pill[0]}</span></div>
+        <div class="stages" title="Stage: ${stages[p.stage]}">${stages.map((s,i)=>`<span class="${i<p.stage?'done':i===p.stage?'cur':''}"></span>`).join('')}</div></div>`).join('')}</div>
+      <div class="dim" style="font-size:11px;margin-top:8px">Stages: ${stages.join(' · ')}</div>
+    </section>
+
+    <section class="card span-8"><div class="card-h"><h2>LOW TIDE · budget vs. actual</h2><button class="link" data-go="budget">Open budget</button></div>
+      <div class="kpis" style="margin-bottom:16px">
+        <div class="kpi"><div class="eyebrow">Budget</div><div class="big">${money(b.total)}</div></div>
+        <div class="kpi"><div class="eyebrow">Actual to date</div><div class="big">${money(act)}</div></div>
+        <div class="kpi"><div class="eyebrow">Remaining</div><div class="big">${money(b.total-act)}</div></div>
+        <div class="kpi"><div class="eyebrow">Shoot days</div><div class="big">${b.nDays}</div></div>
+      </div>
+      <div class="bars">${ACCOUNTS.map(([k,l])=>`<div class="bar-row"><span class="muted">${l}</span>
+        <div class="bar-track"><div class="bar-b" style="width:${b.lines[k]/maxB*100}%"></div><div class="bar-a" style="width:${Math.min(ACTUALS[k],b.lines[k]||ACTUALS[k])/maxB*100}%"></div></div>
+        <span class="mono" style="text-align:right">${money(b.lines[k])}</span></div>`).join('')}</div>
+      <div class="legend"><span><i style="border:1px solid rgba(221,226,234,.5)"></i>Budget</span><span><i style="background:var(--accent)"></i>Actual to date</span><span>Sample rates, not market prices.</span></div>
+    </section>
+
+    <section class="card span-5"><div class="card-h"><h2>Approvals waiting</h2><span class="count ${P.length?'':'zero'}">${P.length}</span><button class="link" data-go="approvals">Open inbox</button></div>
+      ${P.length? `<div class="slate">${P.map(p=>`<div class="slate-row"><div><div>${esc(p.title)}</div><div class="muted" style="font-size:12px">${esc(p.agent)}</div></div>
+        <div>${isBlocked(p)?'<span class="pill bad">Blocked: consent</span>':`<span class="pill acc">${impactSummary(p)}</span>`}</div></div>`).join('')}</div>`
+      : '<p class="muted">Nothing waiting. New agent proposals will appear here.</p>'}
+    </section>
+
+    <section class="card span-4"><div class="card-h"><h2>AI usage this month</h2><button class="link" data-go="billing">Plan</button></div>
+      <div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="eyebrow">Spent</div><div class="big">$${agentTotal.toFixed(2)}</div></div>
+      <div class="kpi"><div class="eyebrow">Included in $${PLAN.price} plan</div><div class="big dim">$${S.agentCap.toFixed(2)}</div></div></div>
+      <div class="bar-track" style="height:8px;margin-bottom:14px"><div class="bar-a" style="top:0;bottom:0;width:${Math.min(100,agentTotal/S.agentCap*100)}%"></div></div>
+      <div class="bars">${S.agents.map(a=>`<div class="bar-row" style="grid-template-columns:minmax(0,1fr) 70px 54px"><span class="muted">${a.name} <span class="dim mono">×${a.runs}</span></span>
+        <div class="bar-track" style="height:8px"><div class="bar-a" style="top:0;bottom:0;width:${a.cost/maxA*100}%;opacity:.7"></div></div><span class="mono" style="text-align:right">$${a.cost.toFixed(2)}</span></div>`).join('')}</div>
+      <div class="dim" style="font-size:11px;margin-top:10px">Model usage at sample rates. Live runs this session: <span class="mono">${S.runs.length}</span>${S.ai.running?' · <span style="color:var(--accent)">running now</span>':''}. <button class="link" data-go="agents">Open Agent Ops</button></div>
+    </section>
+
+    <section class="card span-3"><div class="card-h"><h2>Shoot</h2><button class="link" data-go="schedule">Stripboard</button></div>
+      <div class="kpis" style="grid-template-columns:1fr 1fr">
+        <div class="kpi"><div class="eyebrow">Scenes</div><div class="big">${st.scenes.length}</div></div>
+        <div class="kpi"><div class="eyebrow">Pages</div><div class="big">${pages(b.eighths)}</div></div>
+        <div class="kpi"><div class="eyebrow">Night scenes</div><div class="big">${nightScenes}</div></div>
+        <div class="kpi"><div class="eyebrow">Loc. days</div><div class="big">${b.locDays}</div></div>
+      </div>
+    </section>
+
+    <section class="card span-12"><div class="card-h"><h2>Decision log</h2><span class="muted" style="font-size:12px">Each commit, approval and rejection, with who made it</span></div>
+      <ul class="log">${S.log.slice(0,6).map(l=>`<li><span class="t">${l.t}</span><span><b>${esc(l.who)}</b> · ${esc(l.what)}</span></li>`).join('')}</ul>
+    </section>
+  </div>`;
+}
+function impactSummary(p){
+  try{ const {A,B}=impactRows(S.committed, applyProposal(S.committed,p)); const d=B.total-A.total; return `${signed(d)}${B.nDays!==A.nDays?` · ${signedN(B.nDays-A.nDays)} day`:''}`; }catch(e){ return 'Blocked'; }
+}
+
+/* 2. Script & Breakdown */
+function vScript(){
+  const pend = S.proposals.find(p=>p.type==='breakdown' && p.status==='pending');
+  let mode, scenes;
+  if (pend){ mode='pending'; scenes=pend.payload.scenes; }
+  else if (S.parsed){ mode='parsed'; scenes=S.parsed; }
+  else { mode='committed'; scenes=S.committed.scenes; }
+  const editable = mode!=='committed';
+  const banner = mode==='committed'
+    ? `<div class="state-banner"><span class="pill ok"><span class="dot"></span>Committed</span><span>Breakdown of ${scenes.length} scenes is approved and drives the schedule and budget. Paste a new draft and parse it to propose changes.</span></div>`
+    : mode==='parsed'
+    ? `<div class="state-banner proposed"><span class="pill acc"><span class="dot"></span>Proposed · not applied</span><span>Breakdown Agent tagged ${scenes.length} scenes. Remove wrong tags or add missing props, then send it for approval.</span><span class="spacer"></span><button class="btn sm" data-act="discard-parse">Discard</button><button class="btn primary sm" data-act="send-breakdown">Send for approval</button></div>`
+    : `<div class="state-banner proposed"><span class="pill acc"><span class="dot"></span>Awaiting approval</span><span>This breakdown is in the approvals inbox. Edits you make here update that proposal.</span><span class="spacer"></span><button class="btn sm" data-go="approvals">Review in inbox</button></div>`;
+  const cn = castNumbers(S.committed);
+  return `
+  <div class="head"><div><div class="eyebrow">Creative · Producers AI</div><h1>Script &amp; Breakdown</h1>
+  <p>Scene headings are parsed by fixed rules (INT./EXT., location, time of day). Cast, props and locations are proposed tags. Nothing reaches the schedule or budget until someone approves the breakdown.</p></div></div>
+  <div class="split">
+    <section class="card"><div class="card-h"><h2>Screenplay</h2><span class="muted mono" style="font-size:12px">LOW TIDE · draft</span></div>
+      <label for="scriptText" class="eyebrow" style="display:block;margin-bottom:6px">Paste a script in standard format</label>
+      <textarea id="scriptText" class="script" spellcheck="false">${esc(S.ui.scriptText)}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary" data-act="parse">Parse script</button><button class="btn" data-go="intake">Upload files</button><button class="btn" data-act="load-sample">Load sample</button><button class="btn" data-act="add-scene-sample">Try: add a scene</button></div>
+      <p class="dim" style="font-size:12px;margin:10px 0 0">The parser reads headings like <span class="mono">EXT. NORTH PIER - NIGHT</span>, character cues in capitals above dialogue, and introductions like <span class="mono">ELI (12)</span>. Props are matched against a keyword list, so check them.</p>
+    </section>
+    <section style="min-width:0">
+      ${banner}
+      ${scenes.map(s=>`<article class="scene">
+        <div class="scene-h"><span class="scn">Sc ${s.num}</span><b class="mono" style="font-size:12px">${esc(s.ie)}.</b><b style="letter-spacing:.04em">${esc(s.loc)}</b>
+          <span class="pill ${s.dn==='night'?'acc':''}">${esc(s.tod)}${s.tod!=='—'&&!TOD_DAY.includes(s.tod)&&!TOD_NIGHT.includes(s.tod)?' · '+s.dn:''}</span>
+          <span class="spacer"></span><span class="mono muted" style="font-size:12px">${pages(s.eighths)} pg</span></div>
+        <div class="tagrow"><span class="lbl">Cast</span>${s.cast.length?s.cast.map(c=>chip(c,'cast',s.id,editable, cn[c]?cn[c]+'. ':'')).join(''):'<span class="dim">none found</span>'}</div>
+        <div class="tagrow"><span class="lbl">Props</span>${s.props.map(p=>chip(p,'props',s.id,editable)).join('')}${editable?`<input class="addtag" type="text" id="add-${s.id}" placeholder="+ add prop" data-addprop="${s.id}" aria-label="Add prop to scene ${s.num}">`:''}${!s.props.length&&!editable?'<span class="dim">none</span>':''}</div>
+        ${ELEMENT_CATS.filter(([k])=>s.elements&&s.elements[k]&&s.elements[k].length).map(([k,l])=>`<div class="tagrow"><span class="lbl">${l}</span>${s.elements[k].map(v=>chip(v,'elements.'+k,s.id,editable)).join('')}</div>`).join('')}
+        <div class="tagrow"><span class="lbl">Location</span>${chipStatic(s.loc, editable)}</div>
+        ${sceneVisuals(s.num).length?`<div class="tagrow"><span class="lbl">Visuals</span><div class="thumbs">${sceneVisuals(s.num).map(f=>f.video?'<span class="ficon mono sm">VID</span>':`<img class="thumb sm" src="${esc(f.url)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('')}</div></div>`:''}
+      </article>`).join('')}
+    </section>
+  </div>`;
+}
+function chip(label, kind, sid, editable, prefix){
+  return `<span class="chip ${editable?'prop':''} c-${kind}">${prefix?`<span class="mono dim">${prefix}</span>`:''}${esc(label)}${editable?`<button aria-label="Remove ${esc(label)}" data-rmtag="${kind}|${sid}|${esc(label)}">×</button>`:''}</span>`;
+}
+function chipStatic(label, editable){ return `<span class="chip c-loc ${editable?'prop':''}">${esc(label)}</span>`; }
+
+/* 3. Schedule */
+function vSchedule(){
+  const st = working(), sm = sceneMap(st), cn = castNumbers(st);
+  const days = st.days.filter(d=>d.length);
+  const bC = computeBudget(S.committed), bW = computeBudget(st);
+  return `
+  <div class="head"><div><div class="eyebrow">Production · Producers AI</div><h1>Schedule</h1>
+  <p>Drag strips between days, or use the day menu on each strip. Each change opens a draft and shows its effect on shoot days and budget before anything is committed.</p></div>
+  <div class="spacer"></div>
+  <div style="display:flex;gap:28px;flex-wrap:wrap">
+    <div class="kpi"><div class="eyebrow">Shoot days</div><div class="big">${bW.nDays}${S.draft&&bW.nDays!==bC.nDays?` <span class="${bW.nDays>bC.nDays?'pos':'neg'}" style="font-size:14px">${signedN(bW.nDays-bC.nDays)}</span>`:''}</div></div>
+    <div class="kpi"><div class="eyebrow">Pages</div><div class="big">${pages(bW.eighths)}</div></div>
+    <div class="kpi"><div class="eyebrow">Budget</div><div class="big">${money(bW.total)}</div></div>
+  </div></div>
+  <div class="row" style="margin-bottom:12px;justify-content:space-between">
+    <div class="keyrow"><span><i style="background:var(--s-int-day)"></i>INT · Day</span><span><i style="background:var(--s-ext-day)"></i>EXT · Day</span><span><i style="background:var(--s-int-night)"></i>INT · Night</span><span><i style="background:var(--s-ext-night)"></i>EXT · Night</span></div>
+    <div class="row">${S.draft?'<span class="pill acc"><span class="dot"></span>Draft</span>':'<span class="pill ok"><span class="dot"></span>Committed</span>'}
+    ${pending().some(p=>p.type==='schedule')?'<button class="btn sm" data-go="approvals">Optimizer proposal waiting</button>':''}</div>
+  </div>
+  <div class="board" id="board">
+    ${days.map((d,i)=>{
+      const pg = d.reduce((a,id)=>a+(sm[id]?sm[id].eighths:0),0);
+      const locs=[...new Set(d.map(id=>sm[id]&&sm[id].loc))];
+      return `<div class="day" data-day="${i}">${d.map(id=>strip(sm[id], cn, days.length, i)).join('')}</div>
+      <div class="dayband"><span>End of day ${i+1}</span><span class="muted">${pages(pg)} pgs · ${locs.length} location${locs.length>1?'s (company move)':''}</span></div>`;
+    }).join('')}
+    <div class="newday" data-newday="1">Drop a strip here to start day ${days.length+1}</div>
+  </div>
+  <p class="dim" style="font-size:12px">Strip numbers after the location are cast ID numbers: ${Object.keys(st.cast).map(c=>`<span class="mono">${cn[c]}</span> ${esc(c)}`).join(' · ')}.</p>`;
+}
+function strip(s, cn, nDays, di){
+  if (!s) return '';
+  const cls = `${s.ie==='EXT'?'ext':'int'}-${s.dn}${s.dn==='night'?' night':''}`;
+  const opts = Array.from({length:nDays+1},(_,k)=>`<option value="${k}" ${k===di?'selected':''}>${k===nDays?'New day':'Day '+(k+1)}</option>`).join('');
+  return `<div class="strip ${cls}" draggable="true" data-sid="${s.id}">
+    <span class="sw"></span><span class="mono">Sc ${s.num}</span><span class="mono muted hide-sm">${esc(s.ie)}</span>
+    <span class="loc">${esc(s.loc)}</span><span class="mono muted" style="font-size:12px">${s.dn==='night'?'N':'D'}</span>
+    <span class="mono muted hide-sm" style="font-size:12px">${pages(s.eighths)} pg</span>
+    <span class="mono hide-sm" style="font-size:12px">${s.cast.map(c=>cn[c]||'?').join(', ')}</span>
+    <select class="hide-sm" data-moveday="${s.id}" aria-label="Move scene ${s.num} to day">${opts}</select></div>`;
+}
+
+/* 4. Budget */
+function vBudget(){
+  const st = working(), bC = computeBudget(S.committed), bW = computeBudget(st), act = actualTotal();
+  const showDraft = !!S.draft;
+  const cn = castNumbers(st);
+  return `
+  <div class="head"><div><div class="eyebrow">Finance · Producers AI</div><h1>Budget</h1>
+  <p>This top sheet is calculated from the approved breakdown and the schedule: cast days from the stripboard, crew and equipment from shoot days, location fees per location per day, props from tags. Rates are illustrative sample values.</p></div></div>
+  <div class="grid g-cc">
+  <section class="card span-7"><div class="card-h"><h2>Top sheet</h2>${showDraft?'<span class="pill acc"><span class="dot"></span>Showing draft</span>':''}</div>
+    <div class="scroll-x"><table>
+      <thead><tr><th>Account</th><th class="n">Budget</th>${showDraft?'<th class="n">Draft</th><th class="n">Change</th>':''}<th class="n">Actual</th><th class="n">Remaining</th></tr></thead>
+      <tbody>${ACCOUNTS.map(([k,l])=>{ const d=bW.lines[k]-bC.lines[k]; const base = showDraft?bW.lines[k]:bC.lines[k];
+        return `<tr><td>${l}${k==='cont'?` <span class="dim mono">${st.contingencyPct}%</span>`:''}</td><td class="n">${money(bC.lines[k])}</td>${showDraft?`<td class="n">${money(bW.lines[k])}</td><td class="n ${d>0?'pos':d<0?'neg':'dim'}">${d?signed(d):'·'}</td>`:''}<td class="n">${money(ACTUALS[k])}</td><td class="n ${base-ACTUALS[k]<0?'pos':''}">${money(base-ACTUALS[k])}</td></tr>`;}).join('')}
+      <tr class="total"><td>Total</td><td class="n">${money(bC.total)}</td>${showDraft?`<td class="n">${money(bW.total)}</td><td class="n ${bW.total-bC.total>0?'pos':bW.total-bC.total<0?'neg':''}">${signed(bW.total-bC.total)}</td>`:''}<td class="n">${money(act)}</td><td class="n">${money((showDraft?bW.total:bC.total)-act)}</td></tr>
+      </tbody></table></div>
+    <p class="dim" style="font-size:12px;margin:10px 0 0">Drivers: ${bW.nDays} shoot days · ${bW.nightDays} with night work · ${bW.locDays} location-days · ${bW.propCount} props · ${st.replicas.length} digital replica${st.replicas.length===1?'':'s'}.</p>
+  </section>
+  <section class="card span-5"><div class="card-h"><h2>Cast</h2><span class="muted" style="font-size:12px">Edit a rate to open a draft</span></div>
+    <div class="scroll-x"><table><thead><tr><th>#</th><th>Role</th><th class="n">Day rate</th><th class="n">Days</th><th class="n">Total</th></tr></thead><tbody>
+    ${Object.entries(st.cast).map(([c,v])=>{ const days = bW.castDays[c]||0; const cd = bC.castDays[c]||0;
+      return `<tr><td class="mono dim">${cn[c]}</td><td><div>${esc(c)}</div><div class="dim" style="font-size:12px">${esc(v.performer)}</div></td>
+      <td class="n"><label class="sr" for="rate-${cn[c]}">Day rate for ${esc(c)}</label><input type="number" min="0" step="50" id="rate-${cn[c]}" data-rate="${esc(c)}" value="${v.rate}"></td>
+      <td class="n">${days}${S.draft&&days!==cd?` <span class="${days>cd?'pos':'neg'}">(${signedN(days-cd)})</span>`:''}</td><td class="n">${money(v.rate*days)}</td></tr>`;}).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:12px"><label for="contPct" class="muted">Contingency %</label><input type="number" id="contPct" min="0" max="30" step="1" value="${st.contingencyPct}"></div>
+  </section>
+  ${S.links.budget?linkedBudgetCard(bC):''}
+  <section class="card span-12"><div class="card-h"><h2>Sample rate card</h2><span class="muted" style="font-size:12px">Illustrative values for this demo, not market prices</span></div>
+    <div class="kpis">
+      <div class="kpi"><div class="eyebrow">Crew / shoot day</div><div class="mono">${money(RATES.crewDay)}</div></div>
+      <div class="kpi"><div class="eyebrow">Equipment / day</div><div class="mono">${money(RATES.equipDay)}</div></div>
+      <div class="kpi"><div class="eyebrow">Night lighting / day</div><div class="mono">${money(RATES.nightDay)}</div></div>
+      <div class="kpi"><div class="eyebrow">Prop allowance</div><div class="mono">${money(RATES.propEach)}</div></div>
+      <div class="kpi"><div class="eyebrow">Replica build</div><div class="mono">${money(RATES.replicaEach)}</div></div>
+      <div class="kpi"><div class="eyebrow">Uncast day player</div><div class="mono">${money(RATES.uncastRate)}</div></div>
+    </div>
+  </section>
+  </div>`;
+}
+
+/* Intake */
+function fmtSize(b){ return b>1e6 ? (b/1e6).toFixed(1)+' MB' : Math.max(1,Math.round(b/1e3))+' KB'; }
+function vIntake(){
+  const I=S.intake, files=I.files, rep=I.report;
+  const groups=['Scripts','Storyboards','Visual references','Other documents','Routed to platforms'];
+  const byGroup = g => files.filter(f=>KIND_INFO[f.kind].group===g);
+  const hasScript = files.some(f=>f.kind==='script'&&f.text);
+  const sceneOpts = rep ? rep.scenes : S.committed.scenes;
+  const fileRow = f => `<li class="frow">
+      ${f.url&&!f.video?`<img class="thumb" src="${esc(f.url)}" alt="">`:`<span class="ficon mono">${esc((f.ext||'?').slice(0,4).toUpperCase())}</span>`}
+      <div class="fmeta"><div class="fname">${esc(f.name)}${f.sample?' <span class="pill" style="font-size:10px">sample</span>':''}</div>
+        <div class="dim" style="font-size:11px">${fmtSize(f.size)}${f.kind==='script'&&f.text?` · ${parseScript(f.text).length} scene headings`:''}${f.desc?` · ${esc(f.desc)}`:''}${f.note?` · <span class="${f.status==='unreadable'?'warnt':''}">${esc(f.note)}</span>`:''}</div></div>
+      <label class="sr" for="kind-${f.id}">Type of ${esc(f.name)}</label>
+      <select id="kind-${f.id}" data-fkind="${f.id}">${Object.entries(KIND_INFO).filter(([k])=> (f.url? ['storyboard','reference','document'] : f.kind==='budget'||f.kind==='schedule' ? [f.kind,'document'] : ['script','document']).includes(k)).map(([k,v])=>`<option value="${k}" ${k===f.kind?'selected':''}>${v.label}</option>`).join('')}</select>
+      ${(f.kind==='storyboard'||f.kind==='reference')?`<label class="sr" for="fsc-${f.id}">Scene for ${esc(f.name)}</label><select id="fsc-${f.id}" data-fscene="${f.id}"><option value="">Unassigned</option>${sceneOpts.map(s=>`<option value="${s.num}" ${f.scenes.length===1&&f.scenes[0]===s.num?'selected':''}>Sc ${s.num} · ${esc(s.loc)}</option>`).join('')}${f.scenes.length>1?`<option selected value="multi">${f.scenes.length} scenes (location)</option>`:''}</select>`:''}
+      <button class="chipx" data-frm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></li>`;
+  return `
+  <div class="head"><div><div class="eyebrow">Creative package</div><h1>Intake</h1>
+  <p>Drop in everything for the film: script files, storyboards, visual references and notes. One click breaks it all down into scenes, cast, locations, props, wardrobe, vehicles, effects, stunts, extras and storyboard coverage. Budget and schedule come from your production platforms, on the right.</p></div></div>
+  <div class="grid g-cc">
+  <section class="span-8" style="min-width:0;display:flex;flex-direction:column;gap:16px">
+    <div class="card dropzone" id="dropzone">
+      <div class="dz-inner">
+        <div class="dz-mark" aria-hidden="true">⇪</div>
+        <div><h2 style="font-size:17px">Drop the whole package here</h2>
+          <div class="muted" style="font-size:13px;margin-top:2px">Files or folders. Scripts: .fdx, .fountain, .docx, .txt, text PDFs. Images and video for storyboards and references. Anything else is stored with the package.</div></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <label class="btn primary" for="fileIn">Choose files</label><input type="file" id="fileIn" multiple hidden>
+        <label class="btn" for="folderIn">Upload a folder</label><input type="file" id="folderIn" webkitdirectory multiple hidden>
+        <button class="btn" data-act="sample-pkg">${I.loadingSample?'Loading…':'Load sample package'}</button>
+        ${files.length?'<button class="btn" data-act="clear-intake">Clear</button>':''}
+      </div>
+    </div>
+
+    ${files.length?`<div class="card">
+      <div class="card-h"><h2>Package</h2><span class="pill">${files.length} file${files.length>1?'s':''}</span><span class="spacer"></span>
+        <button class="btn primary big-btn" data-act="breakdown-all" ${hasScript?'':'disabled'}>Break down everything</button></div>
+      ${!hasScript?'<div class="warnt" style="font-size:12px;margin-bottom:10px">Add a readable script to run the breakdown.</div>':''}
+      ${groups.map(g=>{ const fs=byGroup(g); return fs.length?`<div class="fgroup"><div class="eyebrow">${g} · ${fs.length}</div><ul class="flist">${fs.map(fileRow).join('')}</ul></div>`:''; }).join('')}
+    </div>`:`<div class="card muted">No files yet. Drop a package above, or load the sample package to see a full breakdown.</div>`}
+
+    ${I.stages&&I.stage>=0?`<div class="card"><div class="card-h"><h2>Breakdown run</h2>${I.stage>=I.stages.length?'<span class="pill ok"><span class="dot"></span>Done</span>':'<span class="pill acc"><span class="dot pulse"></span>Running</span>'}</div>
+      <ol class="stages-run">${I.stages.map((s,i)=>`<li class="${i<I.stage?'ok':i===I.stage?'cur':''}"><span class="mark">${i<I.stage?'✓':i===I.stage?'…':'·'}</span><span class="who">${s[0]}</span><span class="what">${i<I.stage?esc(s[1]):''}</span></li>`).join('')}</ol></div>`:''}
+
+    ${rep&&I.stage>=I.stages.length?reportView(rep):''}
+  </section>
+
+  <section class="span-4" style="min-width:0;display:flex;flex-direction:column;gap:16px">
+    ${platformsCard()}
+    <div class="card"><div class="card-h"><h2>What gets read</h2></div>
+      <table class="mini"><tbody>
+        <tr><td>Final Draft .fdx</td><td>Scenes, cast, dialogue, action</td></tr>
+        <tr><td>Fountain, .txt</td><td>Same, from plain text</td></tr>
+        <tr><td>Word .docx</td><td>Text read, layout inferred</td></tr>
+        <tr><td>PDF</td><td>Text PDFs only. Scans need an .fdx or .fountain export.</td></tr>
+        <tr><td>Images, video</td><td>Matched to scenes by file name (sc05, scene_12) or location name${S.ai.images?', or by Claude':''}</td></tr>
+        <tr><td>Budget, schedule</td><td>Linked from platforms. CSV exports are read.</td></tr>
+      </tbody></table>
+    </div>
+  </section></div>`;
+}
+function reportView(rep){
+  const tab=S.ui.reportTab||'scenes';
+  const tabs=[['scenes',`Scenes ${rep.scenes.length}`],['cast',`Cast ${rep.cast.length}`],['locations',`Locations ${rep.locs.length}`],['elements','Elements'],['visuals',`Visuals ${rep.images}`],['flags',`Flags ${rep.flags.length}`]];
+  const pend=S.proposals.find(p=>p.type==='breakdown'&&p.status==='pending');
+  const thumbs = n => sceneVisuals(n).slice(0,4).map(f=>f.video?'<span class="ficon mono sm">VID</span>':`<img class="thumb sm" src="${esc(f.url)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('');
+  const elCats=[['props','Props']].concat(ELEMENT_CATS);
+  let body='';
+  if (tab==='scenes') body=`<div class="scroll-x"><table><thead><tr><th>Sc</th><th>Heading</th><th>D/N</th><th class="n">Pages</th><th>Cast</th><th>Elements</th><th>Visuals</th></tr></thead><tbody>${rep.scenes.map(s=>`<tr>
+      <td class="mono">${s.num}</td><td style="min-width:170px"><span class="mono dim">${esc(s.ie)}.</span> ${esc(s.loc)}</td><td>${s.dn==='night'?'<span class="pill acc">Night</span>':'<span class="pill">Day</span>'}</td>
+      <td class="n">${pages(s.eighths)}</td><td style="min-width:120px">${s.cast.map(esc).join(', ')}</td>
+      <td style="min-width:180px;font-size:12px" class="muted">${[...s.props, ...ELEMENT_CATS.flatMap(([k])=>s.elements[k]||[])].map(esc).join(', ')||'·'}</td>
+      <td><div class="thumbs">${thumbs(s.num)||'<span class="warnt" style="font-size:11px">none</span>'}</div></td></tr>`).join('')}</tbody></table></div>`;
+  if (tab==='cast') body=`<div class="scroll-x"><table><thead><tr><th>Role</th><th>Age noted</th><th class="n">Scenes</th><th>Appears in</th><th>Performer</th></tr></thead><tbody>${rep.cast.sort((a,b)=>b.scenes.length-a.scenes.length).map(c=>`<tr><td>${esc(c.name)}</td><td class="mono">${esc(rep.ages[c.name]||'·')}${/^\d+$/.test(rep.ages[c.name]||'')&&Number(rep.ages[c.name])<18?' <span class="pill bad">minor</span>':''}</td><td class="n">${c.scenes.length}</td><td class="mono" style="font-size:12px">${c.scenes.map(n=>'Sc '+n).join(', ')}</td><td class="muted">${S.committed.cast[c.name]?esc(S.committed.cast[c.name].performer):'<span class="warnt">Not cast</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  if (tab==='locations') body=`<div class="scroll-x"><table><thead><tr><th>Location</th><th>Int/Ext</th><th>Day/Night</th><th class="n">Scenes</th><th class="n">Pages</th><th>References</th></tr></thead><tbody>${rep.locs.map(l=>`<tr><td>${esc(l.loc)}</td><td class="mono">${l.ie}</td><td>${l.dn}</td><td class="n">${l.scenes.length}</td><td class="n">${pages(l.eighths)}</td><td><div class="thumbs">${S.intake.files.filter(f=>f.kind==='reference'&&f.url&&f.match==='location'&&f.scenes.some(n=>l.scenes.includes(n))).map(f=>`<img class="thumb sm" src="${esc(f.url)}" alt="${esc(f.name)}">`).join('')||'<span class="dim">·</span>'}</div></td></tr>`).join('')}</tbody></table></div>`;
+  if (tab==='elements') body=`<div class="elgrid">${elCats.map(([k,label])=>{ const items=Object.entries(rep.elements[k]||{}); return `<div class="elcat"><div class="eyebrow">${label} · ${items.length}</div>${items.length?`<ul>${items.map(([v,sc])=>`<li><span>${esc(v)}</span><span class="mono dim">${[...new Set(sc)].map(n=>'Sc '+n).join(', ')}</span></li>`).join('')}</ul>`:'<div class="dim" style="font-size:12px">None found</div>'}</div>`; }).join('')}</div>`;
+  if (tab==='visuals'){
+    const vis=S.intake.files.filter(f=>f.kind==='storyboard'||f.kind==='reference');
+    body=`${S.ai.images&&S.ai.sample&&vis.some(f=>f.blob&&!f.scenes.length)?`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="visual-agent" ${S.intake.visualBusy?'disabled':''}>${S.intake.visualBusy?'Visual Agent is looking…':'Ask the Visual Agent to match unassigned images'}</button><span class="dim" style="font-size:12px">Claude looks at the images. Uses your Claude usage.</span></div>`:''}
+      <div class="gallery">${vis.map(f=>`<figure class="gcard">${f.video?`<video src="${esc(f.url)}" muted controls preload="metadata"></video>`:`<img src="${esc(f.url)}" alt="${esc(f.name)}">`}
+        <figcaption><div class="fname" style="font-size:12px">${esc(f.name)}</div><div class="dim" style="font-size:11px">${KIND_INFO[f.kind].label} · ${f.scenes.length?f.scenes.map(n=>'Sc '+n).join(', ')+` <span class="dim">(${esc(f.match)})</span>`:'<span class="warnt">Unassigned</span>'}</div></figcaption></figure>`).join('')||'<p class="muted">No images in this package.</p>'}</div>`;
+  }
+  if (tab==='flags') body=`<ul class="flags">${rep.flags.map(f=>`<li class="fl-${f.sev}"><span class="pill ${f.sev==='bad'?'bad':f.sev==='warn'?'warn':''}">${f.sev==='bad'?'Action':f.sev==='warn'?'Check':'Note'}</span><span>${esc(f.text)}</span></li>`).join('')||'<li>No flags.</li>'}</ul>`;
+  return `<div class="card"><div class="card-h" style="flex-wrap:wrap"><h2>Breakdown</h2><span class="pill acc"><span class="dot"></span>Proposed · not applied</span>
+      <span class="mono dim" style="font-size:12px">${rep.scenes.length} scenes · ${pages(rep.eighths)} pages · ${rep.scripts.map(esc).join(' + ')}</span><span class="spacer"></span>
+      ${pend?'<button class="btn sm" data-go="approvals">In approvals inbox</button>':'<button class="btn sm" data-go="script">Edit tags</button><button class="btn primary sm" data-act="send-breakdown">Send for approval</button>'}</div>
+    <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="tab ${k===tab?'on':''}" data-rtab="${k}">${l}</button>`).join('')}</div>
+    ${body}</div>`;
+}
+function platformsCard(){
+  const LB=S.links.budget, LS=S.links.schedule;
+  const tiles=[['Budgeting platform','Budget'],['Scheduling platform','Schedule'],['Shared spreadsheet','Budget or schedule']];
+  return `<div class="card"><div class="card-h"><h2>Connected platforms</h2></div>
+    <p class="muted" style="font-size:12px;margin:0 0 12px">Budget and schedule are kept in your production platforms and linked here. They are not taken from the script package.</p>
+    <ul class="plats">${tiles.map(([n,w])=>`<li><div><div>${n}</div><div class="dim" style="font-size:11px">${w} · live connector planned</div></div><span class="pill">Not connected</span></li>`).join('')}</ul>
+    <div class="row" style="margin:12px 0 4px"><label class="btn sm" for="budgetCsv">Link budget CSV</label><input type="file" id="budgetCsv" accept=".csv,.tsv" hidden>
+      <label class="btn sm" for="schedCsv">Link schedule CSV</label><input type="file" id="schedCsv" accept=".csv,.tsv" hidden></div>
+    ${LB?`<div class="linked"><div class="row"><span class="pill ok"><span class="dot"></span>Budget linked</span><span class="mono dim" style="font-size:11px">${esc(LB.file)}</span></div>
+      <div class="mono" style="margin-top:6px">${money(LB.total)} <span class="dim">budget</span> · ${money(LB.actual)} <span class="dim">actual</span></div>
+      <div class="dim" style="font-size:12px">Studio estimate from the script: ${money(computeBudget(S.committed).total)} (${signed(computeBudget(S.committed).total-LB.total)} vs linked). <button class="link" data-go="budget">Compare lines</button></div></div>`:''}
+    ${LS?`<div class="linked"><div class="row"><span class="pill ok"><span class="dot"></span>Schedule linked</span><span class="mono dim" style="font-size:11px">${esc(LS.file)}</span></div>
+      <div class="mono" style="margin-top:6px">${LS.days.length} shoot days · ${LS.days.flat().length} scene slots</div>
+      ${LS.problems.length?`<div class="warnt" style="font-size:12px">${LS.problems.map(esc).join(' ')}</div>`:''}
+      <div class="row" style="margin-top:6px">${LS.proposed&&S.proposals.find(p=>p.id===LS.proposed&&p.status==='pending')?'<button class="btn sm" data-go="approvals">Waiting for approval</button>':'<button class="btn sm primary" data-act="propose-linked">Send schedule for approval</button>'}</div></div>`:''}
+  </div>`;
+}
+
+/* 2. Agent Ops */
+const GOALS = [
+  'Cut a shoot day without adding night work',
+  'Get LOW TIDE under $180,000',
+  'Prep pickup coverage for Sc 5 with a digital replica of the DETECTIVE',
+  'Prep pickup coverage for Sc 1 with a digital replica of MARA',
+  'Run a risk review on the night exteriors'
+];
+const KIND_LABEL = {think:'Plan', tool:'Tool call', obs:'Result', guard:'Policy', error:'Error', proposal:'Proposal', done:'Done'};
+function vAgents(){
+  const run = S.runs.find(r=>r.id===S.ui.selectedRun) || S.runs[0];
+  const busy = !!S.ai.running;
+  const modeTxt = S.ai.available
+    ? (S.ai.useClaude ? 'Claude plans the run and calls the tools. Uses your Claude usage.' : 'The built-in planner runs the same tools, no Claude usage.')
+    : 'Claude is not available in this view, so the built-in planner runs the same tools.';
+  const status = name => { const r=S.ai.running; if (!r) return ['Idle','']; const used = r.steps.some(s=>s.who===name); return used ? ['Working','acc'] : (name==='Executive Orchestrator' ? ['Working','acc'] : ['Standing by','']); };
+  return `
+  <div class="head"><div><div class="eyebrow">AI workforce</div><h1>Agent Ops</h1>
+  <p>Give the Executive Orchestrator a goal. It plans, hands the work to department agents, and they call tools to read the project, simulate options and check consent. Their output is proposals in your inbox. No agent has a tool that commits, approves or edits consent.</p></div></div>
+  <div class="grid g-cc">
+  <section class="span-8" style="min-width:0;display:flex;flex-direction:column;gap:16px">
+    <div class="card console">
+      <div class="card-h"><h2>Goal</h2><span class="spacer"></span>
+        ${S.ai.available?`<label class="switch"><input type="checkbox" id="useClaude" ${S.ai.useClaude?'checked':''} ${busy?'disabled':''}><span>Use Claude</span></label>`:'<span class="pill">Built-in planner</span>'}</div>
+      <label for="goalText" class="sr">Goal for the agents</label>
+      <textarea id="goalText" rows="2" placeholder="For example: cut a shoot day without adding night work" ${busy?'disabled':''}>${esc(S.ui.goal||'')}</textarea>
+      <div class="sugg-row">${GOALS.map((g,i)=>`<button class="sugg" data-goal="${i}" ${busy?'disabled':''}>${esc(g)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:4px">
+        ${busy?'<button class="btn danger" data-act="stop-run">Stop run</button>':'<button class="btn primary" data-act="run-goal">Run agents</button>'}
+        <span class="dim" style="font-size:12px">${modeTxt}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      ${run ? `<div class="card-h" style="flex-wrap:wrap"><h2>Run ${run.id.toUpperCase()}</h2>
+        <span class="pill ${run.status==='running'?'acc':run.status==='done'?'ok':run.status==='error'?'bad':'warn'}"><span class="dot ${run.status==='running'?'pulse':''}"></span>${run.status==='running'?'Running':run.status==='done'?'Finished':run.status==='error'?'Error':'Stopped'}</span>
+        <span class="pill">${run.mode==='claude'?'Claude':run.mode==='auto'?'Automatic trigger':'Built-in planner'}</span>
+        <span class="spacer"></span><span class="mono dim" style="font-size:12px">${run.toolCalls}/${LIMITS.toolCalls} tool calls · ${run.proposals.length}/${LIMITS.proposals} proposals</span></div>
+        <div class="goal-line"><span class="eyebrow">Goal</span> ${esc(run.goal)}${run.mode==='auto'?`<div class="dim" style="font-size:12px">Triggered by: ${esc(run.trigger)}</div>`:''}</div>
+        <ol class="trace">${run.steps.map(s=>`<li class="tr tr-${s.kind}"><span class="tr-who"><span class="av">${(AGENT_DEFS.find(a=>a.name===s.who)||{code:'··'}).code}</span><span>${esc(s.who)}</span></span>
+          <span class="tr-kind">${KIND_LABEL[s.kind]||s.kind}</span>
+          <span class="tr-body">${s.kind==='tool'?`<span class="mono">${esc(s.text)}(</span><span class="mono dim">${esc(s.detail||'')}</span><span class="mono">)</span>`:esc(s.text)}</span></li>`).join('')}
+          ${run.status==='running'?'<li class="tr tr-wait"><span class="tr-who"></span><span class="tr-kind">…</span><span class="tr-body dim">Working</span></li>':''}</ol>
+        ${run.narration?`<div class="narr"><div class="eyebrow">Orchestrator's notes</div><div class="narr-text">${esc(run.narration)}</div></div>`:''}
+        ${run.proposals.length&&run.status!=='running'?`<div class="row" style="margin-top:12px"><button class="btn primary sm" data-go="approvals">Review ${run.proposals.length} proposal${run.proposals.length>1?'s':''}</button><span class="dim" style="font-size:12px">Nothing is applied until you approve.</span></div>`:''}`
+      : `<div class="card-h"><h2>No runs yet</h2></div><p class="muted" style="margin:0">Pick a goal above and run the agents. Each plan step, tool call, result and policy check will appear here as it happens.</p>`}
+    </div>
+  </section>
+
+  <section class="span-4" style="min-width:0;display:flex;flex-direction:column;gap:16px">
+    <div class="card"><div class="card-h"><h2>Agents</h2></div>
+      <ul class="agents">${AGENT_DEFS.map(a=>{ const [st,cls]=status(a.name); return `<li>
+        <div class="row" style="gap:10px;flex-wrap:nowrap"><span class="av">${a.code}</span><div style="min-width:0;flex:1"><div>${esc(a.name)}</div><div class="dim" style="font-size:11px">${esc(a.dept)}</div></div><span class="pill ${cls}">${st}</span></div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(a.role)}</div>
+        <div class="toolset">${a.tools.map(t=>`<span class="mono">${t}</span>`).join('')}</div></li>`; }).join('')}</ul>
+    </div>
+    <div class="card"><div class="card-h"><h2>Guardrails</h2></div>
+      <ul class="guards">
+        <li>No agent can commit, approve, or edit consent records. Its only write is <span class="mono">submit_proposal</span>.</li>
+        <li>Each proposal kind has one owning agent. Any other agent is refused.</li>
+        <li>A replica proposal is refused unless valid consent is on file. This is checked again at approval.</li>
+        <li>Per run: ${LIMITS.toolCalls} tool calls and ${LIMITS.proposals} proposals at most.</li>
+        <li>Agents also start on their own when a breakdown is approved, a person adds a shoot day, or consent is revoked.</li>
+      </ul>
+    </div>
+    ${S.runs.length?`<div class="card"><div class="card-h"><h2>Run history</h2></div><ul class="log">${S.runs.map(r=>`<li><span class="t">${r.started}</span><span><button class="link" data-run="${r.id}">${r.id.toUpperCase()}</button> · ${esc(r.goal)}<div class="dim">${r.mode==='auto'?'automatic':r.mode==='claude'?'Claude':'built-in'} · ${r.proposals.length} proposal${r.proposals.length===1?'':'s'} · ${r.status}</div></span></li>`).join('')}</ul></div>`:''}
+  </section></div>`;
+}
+
+/* 5. Approvals & Consent */
+function vApprovals(){
+  const P = pending();
+  const done = S.proposals.filter(p=>['approved','rejected'].includes(p.status));
+  return `
+  <div class="head"><div><div class="eyebrow">Governance</div><h1>Approvals &amp; Consent</h1>
+  <p>Agents propose and people decide. Each proposal shows what it would change and its effect on schedule and budget. Creating a digital replica is blocked unless the performer has valid consent on file.</p></div></div>
+  <div class="grid g-cc">
+  <section class="span-8" style="min-width:0">
+    <div class="card-h"><h2>Inbox</h2><span class="count ${P.length?'':'zero'}">${P.length}</span>${S.draft?'<span class="pill warn">Open draft: commit or discard it before approving</span>':''}</div>
+    ${P.length?P.map(propCard).join(''):'<div class="card muted">The inbox is empty. Parse a script, edit the stripboard or request a replica to generate new proposals.</div>'}
+    ${done.length?`<h2 style="margin:24px 0 10px">Decided</h2><div class="card"><ul class="log">${done.map(p=>`<li><span class="t">${p.status==='approved'?'<span style="color:var(--ok)">APPR</span>':'<span style="color:var(--bad)">REJ</span>'}</span><span><b>${esc(p.title)}</b> · ${esc(p.agent)}${p.reason?`<div class="muted">Reason: ${esc(p.reason)}</div>`:''}</span></li>`).join('')}</ul></div>`:''}
+  </section>
+  <section class="span-4" style="min-width:0">
+    <div class="card"><div class="card-h"><h2>Talent &amp; consent</h2></div>
+      <div class="scroll-x"><table><thead><tr><th>Performer</th><th>Consent</th></tr></thead><tbody>
+      ${S.talent.map(t=>{ const [lab,cls]=consentLabel(t); const chk=consentCheck(t); const c=t.consent||{};
+        return `<tr class="consent-row"><td style="min-width:150px"><div>${esc(t.name)}</div><div class="dim" style="font-size:12px">${esc(t.role)}${t.minor?' · minor':''}</div></td>
+        <td><span class="pill ${cls}"><span class="dot"></span>${lab}</span>
+          <div class="dim" style="font-size:11px;margin-top:4px">${c.scope?`Scope: ${c.scope.join(', ')}`:'No record'}${c.expires?`<br>Expires <span class="mono">${c.expires}</span>`:''}${c.ref?` · <span class="mono">${c.ref}</span>`:''}${t.requested?'<br><span style="color:var(--warn)">Request sent to Business Affairs</span>':''}</div></td></tr>
+        <tr><td colspan="2" style="padding-top:0">
+          <div class="row"><button class="btn sm ${chk.ok?'':'danger'}" data-replica="${t.id}" ${chk.ok?'':'aria-describedby="why-'+t.id+'"'}>${chk.ok?'':'<span aria-hidden="true">⊘ </span>'}Create digital replica</button>
+          ${chk.ok&&c.status!=='revoked'?`<button class="btn sm" data-revoke="${t.id}">Revoke consent</button>`:''}
+          ${!chk.ok&&!t.requested?`<button class="btn sm" data-request="${t.id}">Request consent</button>`:''}</div>
+          ${S.ui.replicaBlock===t.id||!chk.ok?`<div class="blocked-note" id="why-${t.id}"><b>Replica blocked.</b> ${esc(chk.reason)}${S.ui.replicaBlock===t.id?' Your request was not created.':''}</div>`:''}
+        </td></tr>`;}).join('')}
+      </tbody></table></div>
+      <p class="dim" style="font-size:12px;margin:10px 0 0">Only Business Affairs can enter a signed consent record. Revoking takes effect at once and blocks any pending replica request.</p>
+    </div>
+  </section></div>`;
+}
+
+function propCard(p){
+  const blocked = isBlocked(p);
+  let impact, after;
+  try{ after = applyProposal(S.committed, p); impact = impactRows(S.committed, after); }
+  catch(e){ // show what it would cost if consent were valid, clearly marked as blocked
+    const n = clone(S.committed); n.replicas.push({talentId:p.payload.talentId, scenes:p.payload.scenes}); impact = impactRows(S.committed, n); }
+  const initials = p.agent.split(' ').map(w=>w[0]).join('').slice(0,2);
+  const t = p.type==='replica' ? S.talent.find(x=>x.id===p.payload.talentId) : null;
+  const chk = t ? consentCheck(t) : null;
+  return `<article class="prop-card ${blocked?'blocked':''}" id="card-${p.id}">
+    <div class="prop-top"><div style="flex:1;min-width:220px">
+      <div class="agent"><span class="av">${initials}</span>${esc(p.agent)} · proposal <span class="mono">${p.id.toUpperCase()}</span>${p.runId?` · from run <button class="link mono" data-run="${p.runId}">${p.runId.toUpperCase()}</button>`:''}</div>
+      <h2 style="margin-top:8px">${esc(p.title)}</h2>
+      <p class="muted" style="margin:6px 0 0;max-width:72ch">${esc(p.why||'')}</p></div>
+      <div style="text-align:right"><div class="eyebrow">Estimated cost</div>
+        <div class="mono" style="font-size:18px">${signed(impact.B.total-impact.A.total)}</div>
+        <div class="dim mono" style="font-size:11px">budget${p.agentCost?` · plus $${p.agentCost.toFixed(2)} agent run (sample)`:''}</div></div></div>
+    <div class="prop-body">
+      <div><div class="eyebrow">What would change</div><ul class="changes">${describeChanges(p).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>
+      <div><div class="eyebrow">Effect on schedule and budget${blocked?' (if it were allowed)':''}</div>${impactTable(impact.rows)}</div>
+    </div>
+    ${blocked?`<div class="blockbar" role="alert"><span class="lock">⊘</span><div><b>BLOCKED · NO VALID CONSENT</b><div>${esc(chk.reason)} Approval is disabled until Business Affairs enters a signed record that covers digital replica for ${esc(t.name)}.</div></div></div>`:''}
+    ${S.ui.openEdit===p.id?editBox(p):''}
+    ${S.ui.openReject===p.id?`<div class="reject-box"><label for="reason-${p.id}" class="eyebrow">Reason for rejecting (required)</label>
+      <textarea id="reason-${p.id}" placeholder="For example: the pier scenes need rehearsal time, so keep them on separate days."></textarea>
+      ${S.ui.rejectErr===p.id?'<div class="err">Add a reason so the agent and the decision log record why.</div>':''}
+      <div class="row"><button class="btn danger" data-reject-confirm="${p.id}">Confirm reject</button><button class="btn" data-reject-cancel="${p.id}">Cancel</button></div></div>`:''}
+    <div class="prop-actions">
+      <button class="btn primary" data-approve="${p.id}" ${blocked||S.draft?'disabled':''} ${blocked?'title="Blocked: no valid consent"':''}>${blocked?'⊘ Approve (blocked)':'Approve'}</button>
+      <button class="btn" data-edit="${p.id}">Edit</button>
+      <button class="btn danger" data-reject="${p.id}">Reject</button>
+      <span class="spacer"></span><span class="dim" style="font-size:12px">${blocked?'Cannot be approved':'Applies only after you approve'}</span>
+    </div>
+  </article>`;
+}
+function editBox(p){
+  const sm = sceneMap(S.committed);
+  const sceneChecks = (sel) => S.committed.scenes.map(s=>`<label class="chip" style="cursor:pointer"><input type="checkbox" data-edscene="${p.id}|${s.id}" ${sel.includes(s.id)?'checked':''}> Sc ${s.num}</label>`).join('');
+  if (p.type==='cast_add') return `<div class="edit-box"><div class="eyebrow">Edit proposal</div>
+    <div class="row"><label for="ed-rate-${p.id}">Day rate</label><input type="number" id="ed-rate-${p.id}" data-edrate="${p.id}" step="50" min="0" value="${p.payload.rate}"></div>
+    <div class="row">${sceneChecks(p.payload.scenes)}</div><div class="dim" style="font-size:12px">The effect above updates as you edit. The proposal stays pending until approved.</div></div>`;
+  if (p.type==='contingency') return `<div class="edit-box"><div class="eyebrow">Edit proposal</div>
+    <div class="row"><label for="ed-pct-${p.id}">Contingency %</label><input type="number" id="ed-pct-${p.id}" data-edpct="${p.id}" step="1" min="0" max="30" value="${p.payload.pct}"></div></div>`;
+  if (p.type==='replica') return `<div class="edit-box"><div class="eyebrow">Edit proposal · limit replica use to</div><div class="row">${sceneChecks(p.payload.scenes)}</div>
+    <div class="dim" style="font-size:12px">Changing the scenes does not change the consent requirement.</div></div>`;
+  if (p.type==='schedule') return `<div class="edit-box"><div class="eyebrow">Edit proposal</div><div>Open this proposal on the stripboard as a draft, adjust it, then commit it yourself.</div>
+    <div class="row"><button class="btn primary sm" data-sched-draft="${p.id}">Open as draft on stripboard</button></div></div>`;
+  if (p.type==='breakdown') return `<div class="edit-box"><div class="eyebrow">Edit proposal</div><div>Remove or add tags on the Script &amp; Breakdown screen. The proposal updates as you edit.</div>
+    <div class="row"><button class="btn primary sm" data-go="script">Edit tags</button></div></div>`;
+  return '';
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, a'); if (!t) return;
+  const d = t.dataset;
+  if (d.go){ location.hash = d.go; return; }
+  if (d.act==='portal'){ t.disabled=true; postJSON('/api/billing/portal').then(r=>{ location.href=r.url; }).catch(err=>{ t.disabled=false; toast(err.message,true); }); return; }
+  if (d.act==='logout'){ postJSON('/api/logout').finally(()=>{ location.href='/'; }); return; }
+  if (d.act==='sample-pkg'){ loadSamplePackage(); return; }
+  if (d.act==='clear-intake'){ clearIntake(); return; }
+  if (d.act==='breakdown-all'){ breakDownEverything(); return; }
+  if (d.act==='visual-agent'){ visualAgent(); return; }
+  if (d.act==='propose-linked'){ proposeLinkedSchedule(); return; }
+  if (d.rtab){ S.ui.reportTab=d.rtab; render(); return; }
+  if (d.frm){ const i=S.intake.files.findIndex(f=>f.id===d.frm); if (i>=0){ const f=S.intake.files[i]; if (f.url) URL.revokeObjectURL(f.url); S.intake.files.splice(i,1); if (S.intake.report){ S.intake.report=buildReport(); if(!S.intake.report){ S.intake.stage=-1; } } render(); } return; }
+  if (d.goal){ S.ui.goal = GOALS[Number(d.goal)]; render(); return; }
+  if (d.act==='run-goal'){ const v=($('#goalText')||{}).value; S.ui.goal=v||S.ui.goal; if(!String(S.ui.goal).trim()){ toast('Type a goal or pick one of the examples.', true); return; } startRun(S.ui.goal); return; }
+  if (d.act==='stop-run'){ stopRun(); return; }
+  if (d.run){ S.ui.selectedRun=d.run; if (location.hash!=='#agents') location.hash='agents'; else render(); return; }
+  if (d.act==='commit') return commitDraft();
+  if (d.act==='discard') return discardDraft();
+  if (d.act==='load-sample'){ S.ui.scriptText = SAMPLE_SCRIPT; render(); toast('Sample script loaded. Parse it to see proposed tags.'); return; }
+  if (d.act==='add-scene-sample'){
+    S.ui.scriptText = ($('#scriptText').value.replace(/\s*FADE OUT\.?\s*$/,'')) + `\n\nEXT. SEAWALL - DUSK\n\nMARA walks the seawall with ELI. A FERRYMAN (60s) coils rope by a lantern.\n\nFERRYMAN\nStorm's turning.\n\nFADE OUT.`;
+    render(); toast('Added a sample scene at the end. Parse the script to propose it.'); return;
+  }
+  if (d.act==='parse'){
+    S.ui.scriptText = $('#scriptText').value;
+    const sc = parseScript(S.ui.scriptText);
+    if (!sc.length){ toast('No scene headings found. Headings start with INT. or EXT., for example: INT. HARBOR OFFICE - NIGHT', true); return; }
+    S.parsed = sc; bumpAgent('Breakdown Agent', 0.31); render(); toast(`Parsed ${sc.length} scenes. Tags are proposals until approved.`); return;
+  }
+  if (d.act==='discard-parse'){ S.parsed=null; render(); return; }
+  if (d.act==='send-breakdown'){
+    S.proposals.unshift({id:nextId('p'), agent:'Breakdown Agent', type:'breakdown', status:'pending', agentCost:0.31,
+      title:`Apply new breakdown: ${S.parsed.length} scenes`, why:'Scene headings parsed by rule. Cast and props are proposed tags reviewed on the Script screen.', payload:{scenes:S.parsed}});
+    S.parsed=null; log('You','Sent a new breakdown for approval.'); render(); toast('Sent to the approvals inbox.'); return;
+  }
+  if (d.rmtag){
+    const [kind,sid,label] = d.rmtag.split('|');
+    const pend = S.proposals.find(p=>p.type==='breakdown'&&p.status==='pending');
+    const arr = pend ? pend.payload.scenes : S.parsed; if (!arr) return;
+    const s = arr.find(x=>x.id===sid); if (s){ if (kind.startsWith('elements.')){ const k=kind.slice(9); s.elements[k]=s.elements[k].filter(v=>v!==label); } else s[kind] = s[kind].filter(v=>v!==label); }
+    render(); return;
+  }
+  if (d.approve) return approve(d.approve);
+  if (d.reject){ S.ui.openReject = S.ui.openReject===d.reject?null:d.reject; S.ui.rejectErr=null; render(); const ta=document.getElementById('reason-'+d.reject); if(ta) ta.focus(); return; }
+  if (d.rejectConfirm) return reject(d.rejectConfirm);
+  if (d.rejectCancel){ S.ui.openReject=null; S.ui.rejectErr=null; render(); return; }
+  if (d.edit){ S.ui.openEdit = S.ui.openEdit===d.edit?null:d.edit; render(); return; }
+  if (d.schedDraft){
+    const p = S.proposals.find(x=>x.id===d.schedDraft);
+    S.draft = clone(S.committed); S.draft.days = clone(p.payload.days); S.draftNote = 'schedule from optimizer proposal';
+    p.status='withdrawn'; log('You', `Opened “${p.title}” as an editable draft.`);
+    S.ui.openEdit=null; location.hash='schedule'; render(); toast('Loaded as a draft. Adjust strips, then commit.'); return;
+  }
+  if (d.replica){
+    const tl = S.talent.find(x=>x.id===d.replica); const chk = consentCheck(tl);
+    if (!chk.ok){ S.ui.replicaBlock = tl.id; log('System', `Blocked a replica request for ${tl.name}. ${chk.reason}`); render(); toast('Blocked: no valid consent for a digital replica.', true); return; }
+    S.ui.replicaBlock = null;
+    const role = Object.entries(S.committed.cast).find(([c,v])=>v.talentId===tl.id);
+    const sc = role ? S.committed.scenes.filter(s=>s.cast.includes(role[0])).map(s=>s.id).slice(0,1) : [];
+    S.proposals.unshift({id:nextId('p'), agent:'Post-production Agent', type:'replica', status:'pending', agentCost:0.33,
+      title:`Create a digital replica of ${tl.name}${role?' ('+role[0]+')':''}`, why:'Requested by you from the talent list. A second decision is required before any replica is built.', payload:{talentId:tl.id, scenes:sc}});
+    log('You', `Requested a digital replica of ${tl.name}. Sent for approval.`);
+    render(); toast('Consent is valid. The request is in the inbox and needs approval.'); return;
+  }
+  if (d.revoke){
+    const tl = S.talent.find(x=>x.id===d.revoke); tl.consent.status='revoked'; tl.consent.revoked=TODAY;
+    log('Business Affairs (demo)', `Consent ${tl.consent.ref} revoked for ${tl.name}. Pending replica requests are now blocked.`);
+    render(); toast(`Consent revoked for ${tl.name}. Post-production Agent is checking exposure.`, true);
+    startRun(`Consent revoked for ${tl.name}: check replica exposure`, {auto:true, trigger:'Consent revoked', ctx:{revoked:true, talentId:tl.id}});
+    return;
+  }
+  if (d.request){
+    const tl = S.talent.find(x=>x.id===d.request); tl.requested = true;
+    log('You', `Asked Business Affairs for a consent record for ${tl.name}. Replica stays blocked until a signed record is entered.`);
+    render(); toast('Request sent (simulated). Still blocked until a signed record exists.'); return;
+  }
+});
+
+document.addEventListener('change', e => {
+  const el = e.target, d = el.dataset;
+  if (el.id==='fileIn'||el.id==='folderIn'){ const fs=[...el.files].filter(f=>!f.name.startsWith('.')); el.value=''; if (fs.length) addFiles(fs); return; }
+  if (el.id==='budgetCsv'||el.id==='schedCsv'){ const fs=[...el.files]; el.value=''; if (fs.length) addFiles(fs).then(a=>{ const f=a[0]; if (f && f.kind!==(el.id==='budgetCsv'?'budget':'schedule')) toast(`${f.name} does not look like a ${el.id==='budgetCsv'?'budget':'schedule'} export. Expected columns: ${el.id==='budgetCsv'?'account, budget, actual':'day, scene'}.`, true); }); return; }
+  if (d.fkind){ const f=S.intake.files.find(x=>x.id===d.fkind); f.kind=el.value; if (S.intake.report) S.intake.report=buildReport()||S.intake.report; render(); return; }
+  if (d.fscene){ const f=S.intake.files.find(x=>x.id===d.fscene); if (el.value==='multi') return; f.scenes=el.value?[Number(el.value)]:[]; f.match=el.value?'you':''; if (S.intake.report) S.intake.report=buildReport()||S.intake.report; render(); return; }
+  if (el.id==='useClaude'){ S.ai.useClaude = el.checked; render(); return; }
+  if (d.rate){ const v = Math.max(0, Number(el.value)||0); ensureDraft('cast rate change'); S.draft.cast[d.rate].rate = v; render(); return; }
+  if (el.id==='contPct'){ const v = Math.min(30, Math.max(0, Number(el.value)||0)); ensureDraft('contingency change'); S.draft.contingencyPct = v; render(); return; }
+  if (d.moveday){ moveStrip(d.moveday, Number(el.value), null); return; }
+  if (d.edrate){ const p=S.proposals.find(x=>x.id===d.edrate); p.payload.rate=Math.max(0,Number(el.value)||0); render(); return; }
+  if (d.edpct){ const p=S.proposals.find(x=>x.id===d.edpct); p.payload.pct=Math.min(30,Math.max(0,Number(el.value)||0)); render(); return; }
+  if (d.edscene){ const [pid,sid]=d.edscene.split('|'); const p=S.proposals.find(x=>x.id===pid);
+    p.payload.scenes = el.checked ? [...new Set([...p.payload.scenes,sid])] : p.payload.scenes.filter(x=>x!==sid); render(); return; }
+});
+document.addEventListener('input', e => { if (e.target.id==='scriptText') S.ui.scriptText = e.target.value; if (e.target.id==='goalText') S.ui.goal = e.target.value; });
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (el.id==='goalText' && e.key==='Enter' && !e.shiftKey){ e.preventDefault(); S.ui.goal=el.value; startRun(el.value); return; }
+  if (el.dataset && el.dataset.addprop && e.key==='Enter'){
+    const v = el.value.trim().toLowerCase(); if (!v) return;
+    const pend = S.proposals.find(p=>p.type==='breakdown'&&p.status==='pending');
+    const arr = pend ? pend.payload.scenes : S.parsed; const s = arr && arr.find(x=>x.id===el.dataset.addprop);
+    if (s && !s.props.includes(v)) s.props.push(v);
+    render(); const n=document.getElementById('add-'+el.dataset.addprop); if(n) n.focus();
+  }
+});
+
+/* stripboard drag and drop */
+function moveStrip(sid, dayIdx, beforeSid){
+  ensureDraft('stripboard edit');
+  let days = S.draft.days.filter(d=>d.length).map(d=>d.slice());
+  const fromIdx = days.findIndex(d=>d.includes(sid));
+  days[fromIdx] = days[fromIdx].filter(x=>x!==sid);
+  if (dayIdx >= days.length) days.push([]);
+  const target = days[dayIdx];
+  const at = beforeSid ? target.indexOf(beforeSid) : -1;
+  if (at >= 0) target.splice(at,0,sid); else target.push(sid);
+  S.draft.days = days.filter(d=>d.length);
+  if (JSON.stringify(S.draft)===JSON.stringify(S.committed)){ S.draft=null; S.draftNote=''; }
+  render();
+}
+let dragSid = null;
+document.addEventListener('dragstart', e => {
+  const s = e.target.closest && e.target.closest('.strip'); if (!s) return;
+  dragSid = s.dataset.sid; s.classList.add('dragging');
+  e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', dragSid); }catch(_){}
+});
+document.addEventListener('dragend', e => { document.querySelectorAll('.dragging,.over').forEach(x=>x.classList.remove('dragging','over')); dragSid=null; });
+document.addEventListener('dragover', e => {
+  if (!dragSid) return;
+  const z = e.target.closest && (e.target.closest('.day') || e.target.closest('.newday'));
+  document.querySelectorAll('.over').forEach(x=>{ if (x!==z) x.classList.remove('over'); });
+  if (!z) return; e.preventDefault(); z.classList.add('over');
+});
+document.addEventListener('drop', e => {
+  if (!dragSid) return;
+  const z = e.target.closest && (e.target.closest('.day') || e.target.closest('.newday')); if (!z) return;
+  e.preventDefault();
+  const days = working().days.filter(d=>d.length);
+  if (z.classList.contains('newday')){ moveStrip(dragSid, days.length, null); return; }
+  const dayIdx = Number(z.dataset.day);
+  let before = null;
+  for (const el of z.querySelectorAll('.strip')){ if (el.dataset.sid===dragSid) continue; const r=el.getBoundingClientRect(); if (e.clientY < r.top + r.height/2){ before=el.dataset.sid; break; } }
+  moveStrip(dragSid, dayIdx, before);
+});
+
+/* routing */
+function route(){
+  const h = (location.hash||'').replace('#','');
+  S.ui.screen = SCREENS.some(([k])=>k===h) ? h : 'command';
+  render(); const m=$('#main'); if (m) m.scrollTop = 0;
+}
+window.addEventListener('hashchange', route);
+route();
+(async () => {
+  try{
+    if (!window.claude || !window.claude.use) return;
+    const sample = await window.claude.use('sample');
+    if (!sample) return;
+    const lim = await sample.limits().catch(()=>null);
+    if (lim && lim.tools){ S.ai.sample = sample; S.ai.available = true; }
+    if (lim && lim.images){ S.ai.sample = sample; S.ai.images = lim.images; }
+    render();
+  }catch(e){}
+})();
+})();
+</script>
+
+</body></html>

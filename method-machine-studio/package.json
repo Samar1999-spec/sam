@@ -1,0 +1,20 @@
+{
+  "name": "method-machine-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Method Machine Studio: accounts, $99/month Stripe subscription, and the gated studio app.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "stripe": "^23.2.0"
+  }
+}

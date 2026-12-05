@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Create your account · Method Machine Studio</title><link rel="stylesheet" href="/site.css"></head>
+<body>
+<nav class="nav"><a class="brand" href="/">METHOD MACHINE STUDIO</a></nav>
+<main class="wrap narrow">
+  <div class="card">
+    <h1 style="font-size:28px">Create your account</h1>
+    <p class="lead" style="font-size:15px">Next you'll start the $99/month Studio plan.</p>
+    <form id="f" novalidate>
+      <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="err" role="alert"></div>
+      <button class="btn primary wide" type="submit">Create account</button>
+    </form>
+    <p class="fine">Already have an account? <a href="/login">Log in</a></p>
+  </div>
+</main>
+<script type="module">import { bindAuthForm } from '/site.js'; bindAuthForm(document.getElementById('f'), '/api/signup');</script>
+</body></html>
