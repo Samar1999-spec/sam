@@ -304,6 +304,25 @@ table.mini td:last-child{color:var(--muted)}
 .incl li::before{content:"✓";color:var(--ok);font-weight:700}
 .btn.wide{width:100%;padding:12px 16px;font-size:15px;justify-content:center;display:flex}
 .fine{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.5}
+/* voice agent */
+.voice{position:fixed;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:25;display:flex;flex-direction:column;align-items:flex-end;gap:10px;max-width:min(380px,calc(100vw - 32px));transition:bottom .15s}
+.voice.lifted{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.voice-log{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:6px}
+.voice-log .who{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.voice-log .verr{color:var(--bad)}
+.voice-btn{display:flex;align-items:center;gap:10px;border:1px solid rgba(91,143,240,.55);background:var(--ink);color:var(--plat);border-radius:999px;padding:10px 18px 10px 12px;font-size:13px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.voice-btn:hover{border-color:var(--accent)}
+.voice-btn .mic{width:30px;height:30px;border-radius:50%;background:var(--accent);flex:none;position:relative}
+.voice-btn .mic::before{content:"";position:absolute;left:11px;top:6px;width:8px;height:12px;border-radius:4px;background:#041027}
+.voice-btn .mic::after{content:"";position:absolute;left:9px;top:13px;width:12px;height:8px;border:2px solid #041027;border-top:0;border-radius:0 0 7px 7px}
+.voice-btn.s-listening{background:var(--accent);color:#041027;font-weight:600}
+.voice-btn.s-listening .mic{background:#041027;box-shadow:0 0 0 0 rgba(4,16,39,.5);animation:vpulse 1s ease-out infinite}
+.voice-btn.s-listening .mic::before{background:var(--accent)} .voice-btn.s-listening .mic::after{border-color:var(--accent)}
+.voice-btn.s-thinking .mic,.voice-btn.s-working .mic,.voice-btn.s-connecting .mic{animation:vblink 1s ease-in-out infinite}
+.voice-btn.s-speaking .mic{background:var(--ok)}
+@keyframes vpulse{to{box-shadow:0 0 0 12px rgba(4,16,39,0)}}
+@keyframes vblink{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){.voice-btn .mic{animation:none!important}}
 </style>
 
 <div class="app">
@@ -1524,6 +1543,7 @@ function render(){
   const fn = {command:vCommand, intake:vIntake, agents:vAgents, script:vScript, schedule:vSchedule, budget:vBudget, approvals:vApprovals, billing:vBilling}[S.ui.screen];
   $('#pane').innerHTML = fn();
   renderDraftBar();
+  voiceUI();
 }
 
 function renderDraftBar(){
@@ -2176,6 +2196,239 @@ document.addEventListener('drop', e => {
   for (const el of z.querySelectorAll('.strip')){ if (el.dataset.sid===dragSid) continue; const r=el.getBoundingClientRect(); if (e.clientY < r.top + r.height/2){ before=el.dataset.sid; break; } }
   moveStrip(dragSid, dayIdx, before);
 });
+
+/* ---------------- voice agent ----------------
+   Push-to-talk voice operator. OpenAI Realtime listens and speaks over WebRTC; every action goes through
+   the tools below, which call the same functions the buttons call. Full control: approvals and commits
+   run immediately. Consent blocks still apply, and consent records stay with Business Affairs. */
+const VOICE_SCREENS = SCREENS.map(([k])=>k);
+const pid = v => { const m=String(v||'').trim().match(/^p?\s*(\d+)$/i); return m ? 'p'+m[1] : String(v||'').toLowerCase(); };
+const sceneById = st => sceneMap(st);
+function budgetBrief(st){ const b=computeBudget(st); return {shoot_days:b.nDays, budget_total:b.total, night_days:b.nightDays, contingency_pct:st.contingencyPct}; }
+function proposalBrief(p){ return {id:p.id.toUpperCase(), title:p.title, agent:p.agent, kind:p.type, blocked:isBlocked(p), budget_effect:impactSummary(p), changes:describeChanges(p)}; }
+function draftBrief(){ if (!S.draft) return null; const {A,B}=impactRows(S.committed,S.draft); return {note:S.draftNote||'change', shoot_days_now:A.nDays, shoot_days_after:B.nDays, budget_now:A.total, budget_after:B.total}; }
+const fail = msg => ({ok:false, error:msg});
+
+const VOICE_TOOLS = [
+  {name:'get_status', description:'Overview of the studio: current screen, project budget, actual spend, shoot days, pending proposals, open draft, whether agents are running. Call this first when unsure.',
+   parameters:{type:'object',properties:{}}, run:()=>{ const st=S.committed, b=computeBudget(st), act=actualTotal();
+     return {screen:S.ui.screen, project:'LOW TIDE (sample data)', ...budgetBrief(st), actual_to_date:act, remaining:b.total-act, scenes:st.scenes.length,
+       pending_proposals:pending().map(p=>({id:p.id.toUpperCase(), title:p.title, blocked:isBlocked(p), budget_effect:impactSummary(p)})),
+       open_draft:draftBrief(), agents_running:!!S.ai.running}; }},
+  {name:'get_schedule', description:'The stripboard: each shoot day with its scenes, locations and day/night. Includes the open draft if there is one.',
+   parameters:{type:'object',properties:{}}, run:()=>{ const st=working(), sm=sceneById(st);
+     return {showing:S.draft?'draft':'committed', days:st.days.filter(d=>d.length).map((d,i)=>({day:i+1, scenes:d.map(id=>{ const s=sm[id]; return {scene:s.num, location:s.loc, int_ext:s.ie, time:s.dn, cast:s.cast}; })})), ...budgetBrief(st)}; }},
+  {name:'get_budget', description:'Budget top sheet by account with actual spend, plus cast day rates. Shows draft figures if a draft is open.',
+   parameters:{type:'object',properties:{}}, run:()=>{ const st=working(), b=computeBudget(st);
+     return {showing:S.draft?'draft':'committed', total:b.total, actual_to_date:actualTotal(), contingency_pct:st.contingencyPct,
+       lines:ACCOUNTS.map(([k,l])=>({account:l, budget:b.lines[k], actual:ACTUALS[k]})),
+       cast:Object.entries(st.cast).map(([role,v])=>({role, performer:v.performer, day_rate:v.rate, days:b.castDays[role]||0}))}; }},
+  {name:'get_scene', description:'Details of one scene: heading, cast, props and elements.',
+   parameters:{type:'object',properties:{scene:{type:'integer'}},required:['scene']}, run:({scene})=>{ const s=working().scenes.find(x=>x.num===Number(scene)); if (!s) return fail(`There is no scene ${scene}.`);
+     return {scene:s.num, heading:`${s.ie}. ${s.loc} - ${s.tod}`, time:s.dn, pages:pages(s.eighths), cast:s.cast, props:s.props, elements:s.elements}; }},
+  {name:'get_consent', description:'Talent list with consent status and whether a digital replica is allowed for each performer.',
+   parameters:{type:'object',properties:{}}, run:()=>({talent:S.talent.map(t=>{ const c=consentCheck(t); return {performer:t.name, role:t.role, minor:t.minor, replica_allowed:c.ok, reason:c.reason}; })})},
+  {name:'list_proposals', description:'Pending proposals in the approvals inbox with what each would change and its budget effect, plus the last few decisions.',
+   parameters:{type:'object',properties:{}}, run:()=>({pending:pending().map(proposalBrief),
+     recently_decided:S.proposals.filter(p=>['approved','rejected'].includes(p.status)).slice(0,5).map(p=>({id:p.id.toUpperCase(), title:p.title, status:p.status}))})},
+  {name:'navigate', description:'Open a screen in the studio.',
+   parameters:{type:'object',properties:{screen:{type:'string',enum:VOICE_SCREENS}},required:['screen']}, run:({screen})=>{ if (!VOICE_SCREENS.includes(screen)) return fail('Unknown screen.'); location.hash=screen; return {ok:true, screen}; }},
+  {name:'run_agents', description:'Give the AI agent team a goal (for example "cut a shoot day without adding night work" or "get under $180,000"). Waits for the run and returns the summary and any new proposal ids.',
+   parameters:{type:'object',properties:{goal:{type:'string'}},required:['goal']}, mutates:true, run:async({goal})=>{
+     if (!String(goal||'').trim()) return fail('A goal is needed.');
+     if (S.ai.running) return fail('An agent run is already in progress.');
+     S.ui.goal=goal; location.hash='agents'; await startRun(goal);
+     const r=S.runs[0]; return {ok:true, run:r.id.toUpperCase(), status:r.status, summary:r.summary||'', new_proposals:r.proposals.map(id=>{ const p=S.proposals.find(x=>x.id===id); return {id:id.toUpperCase(), title:p&&p.title}; })}; }},
+  {name:'stop_agents', description:'Stop the agent run in progress.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:()=>{ if (!S.ai.running) return fail('No agent run is in progress.'); stopRun(); return {ok:true}; }},
+  {name:'approve_proposal', description:'Approve and apply a pending proposal right away. Refused if it is blocked by consent or a draft is open.',
+   parameters:{type:'object',properties:{id:{type:'string',description:'Proposal id, e.g. P3'}},required:['id']}, mutates:true, run:({id})=>{
+     const p=S.proposals.find(x=>x.id===pid(id)); if (!p) return fail(`There is no proposal ${id}.`);
+     if (p.status!=='pending') return fail(`${p.id.toUpperCase()} is already ${p.status}.`);
+     if (isBlocked(p)){ const t=S.talent.find(x=>x.id===p.payload.talentId); return fail(`Blocked by consent policy: ${consentCheck(t).reason}`); }
+     if (S.draft) return fail('A draft is open. Commit or discard it before approving.');
+     const before=budgetBrief(S.committed); approve(p.id);
+     const entry=S.log.find(l=>l.who==='You' && l.what.startsWith(`Approved “${p.title}”`)); if (entry){ entry.who='You (voice)'; render(); }
+     return p.status==='approved' ? {ok:true, approved:p.id.toUpperCase(), title:p.title, before, after:budgetBrief(S.committed)} : fail('The approval was refused.'); }},
+  {name:'reject_proposal', description:'Reject a pending proposal with a reason, which is recorded in the decision log.',
+   parameters:{type:'object',properties:{id:{type:'string'},reason:{type:'string'}},required:['id','reason']}, mutates:true, run:({id,reason})=>{
+     const p=S.proposals.find(x=>x.id===pid(id)); if (!p||p.status!=='pending') return fail(`There is no pending proposal ${id}.`);
+     reason=String(reason||'').trim(); if (reason.length<4) return fail('Ask the user for a reason before rejecting.');
+     p.status='rejected'; p.reason=reason; log('You (voice)', `Rejected “${p.title}” from ${p.agent}. Reason: ${reason}`); render();
+     return {ok:true, rejected:p.id.toUpperCase()}; }},
+  {name:'move_scene', description:'Move a scene to a shoot day on the stripboard. Use day = number of days + 1 to start a new day. Opens or updates a draft.',
+   parameters:{type:'object',properties:{scene:{type:'integer'},day:{type:'integer'}},required:['scene','day']}, mutates:true, run:({scene,day})=>{
+     const st=working(), s=st.scenes.find(x=>x.num===Number(scene)); if (!s) return fail(`There is no scene ${scene}.`);
+     const n=st.days.filter(d=>d.length).length, d=Number(day); if (!(d>=1&&d<=n+1)) return fail(`Day must be between 1 and ${n+1}.`);
+     moveStrip(s.id, d-1, null); return {ok:true, draft:draftBrief()}; }},
+  {name:'set_contingency', description:'Set contingency percentage (0-30). Opens or updates a draft.',
+   parameters:{type:'object',properties:{percent:{type:'number'}},required:['percent']}, mutates:true, run:({percent})=>{
+     const v=Number(percent); if (!(v>=0&&v<=30)) return fail('Contingency must be between 0 and 30 percent.');
+     ensureDraft('contingency change'); S.draft.contingencyPct=v; render(); return {ok:true, draft:draftBrief()}; }},
+  {name:'set_day_rate', description:"Set a cast role's day rate in dollars. Opens or updates a draft.",
+   parameters:{type:'object',properties:{role:{type:'string'},rate:{type:'number'}},required:['role','rate']}, mutates:true, run:({role,rate})=>{
+     const r=String(role||'').toUpperCase().trim(), st=working(); if (!st.cast[r]) return fail(`No role named ${r}. Roles: ${Object.keys(st.cast).join(', ')}.`);
+     const v=Number(rate); if (!(v>0)) return fail('The rate must be a positive number.');
+     ensureDraft('cast rate change'); S.draft.cast[r].rate=v; render(); return {ok:true, draft:draftBrief()}; }},
+  {name:'commit_draft', description:'Commit the open draft so it becomes the plan.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:()=>{ if (!S.draft) return fail('There is no open draft.'); const d=draftBrief(); commitDraft(); return {ok:true, committed:d}; }},
+  {name:'discard_draft', description:'Throw away the open draft.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:()=>{ if (!S.draft) return fail('There is no open draft.'); discardDraft(); return {ok:true}; }},
+  {name:'request_replica', description:'Request a digital replica of a performer (by role or name). Refused unless valid consent is on file. Creates a proposal.',
+   parameters:{type:'object',properties:{role:{type:'string'},performer:{type:'string'}}}, mutates:true, run:(i)=>{
+     const t=findTalent(i); if (!t) return fail('No performer with a consent record matches.');
+     const c=consentCheck(t); if (!c.ok){ log('System', `Blocked a voice replica request for ${t.name}. ${c.reason}`); render(); return fail(`Blocked: ${c.reason}`); }
+     const role=Object.entries(S.committed.cast).find(([,v])=>v.talentId===t.id);
+     const sc=role?S.committed.scenes.filter(s=>s.cast.includes(role[0])).map(s=>s.id).slice(0,1):[];
+     const p={id:nextId('p'), agent:'Post-production Agent', type:'replica', status:'pending', agentCost:0.33,
+       title:`Create a digital replica of ${t.name}${role?' ('+role[0]+')':''}`, why:'Requested by voice. Consent is valid.', payload:{talentId:t.id, scenes:sc}};
+     S.proposals.unshift(p); log('You (voice)', `Requested a digital replica of ${t.name}.`); render(); return {ok:true, proposal:p.id.toUpperCase()}; }},
+  {name:'load_sample_package', description:'Load the sample production package (script, storyboards, references, exports) into Intake.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:async()=>{ location.hash='intake'; if (!S.intake.sampleLoaded) await loadSamplePackage(); return {ok:true, files:S.intake.files.length}; }},
+  {name:'break_down_package', description:'Break down everything in Intake: scenes, cast, locations, elements, storyboard coverage and risk flags.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:async()=>{ location.hash='intake'; if (!S.intake.files.some(f=>f.kind==='script'&&f.text)) return fail('Intake has no readable script. Load the sample package or upload a script.');
+     await breakDownEverything(); const r=S.intake.report; return {ok:true, scenes:r.scenes.length, cast:r.cast.length, locations:r.locs.length, flags:r.flags.slice(0,8).map(f=>f.text)}; }},
+  {name:'send_breakdown_for_approval', description:'Send the latest breakdown to the approvals inbox as a proposal.', parameters:{type:'object',properties:{}}, mutates:true,
+   run:()=>{ if (!S.parsed) return fail('There is no breakdown waiting to be sent. Break down a package first.');
+     const p={id:nextId('p'), agent:'Breakdown Agent', type:'breakdown', status:'pending', agentCost:0.31, title:`Apply new breakdown: ${S.parsed.length} scenes`,
+       why:'Sent by voice. Scene headings parsed by rule.', payload:{scenes:S.parsed}};
+     S.proposals.unshift(p); S.parsed=null; log('You (voice)','Sent a new breakdown for approval.'); render(); return {ok:true, proposal:p.id.toUpperCase()}; }}
+];
+
+async function runVoiceTool(name, args){
+  const tool=VOICE_TOOLS.find(t=>t.name===name); if (!tool) return fail(`Unknown tool ${name}.`);
+  try{
+    const out=await tool.run(args||{});
+    if (tool.mutates && out && out.ok!==false && !/^(approve_proposal|reject_proposal|request_replica|send_breakdown_for_approval)$/.test(name))
+      log('You (voice)', `${name.replace(/_/g,' ')}${Object.keys(args||{}).length?' · '+Object.entries(args).map(([k,v])=>`${k} ${v}`).join(', '):''}`);
+    if (tool.mutates) render();
+    return out;
+  }catch(e){ return fail(String(e&&e.message||e)); }
+}
+window.__mmsVoice = { tools: VOICE_TOOLS.map(t=>t.name), run: runVoiceTool }; // for testing and debugging
+
+/* Realtime connection */
+const V = {pc:null, dc:null, track:null, audio:null, state:'idle', you:'', agent:'', agentBuf:'', err:'', pressAt:0, holding:false, connecting:null, idle:null};
+function vSend(ev){ if (V.dc && V.dc.readyState==='open') V.dc.send(JSON.stringify(ev)); }
+function vState(s, err){ V.state=s; if (err!==undefined) V.err=err; voiceUI(); }
+function vTouch(){ clearTimeout(V.idle); V.idle=setTimeout(voiceDisconnect, 5*60e3); }
+
+async function voiceConnect(){
+  if (V.dc && V.dc.readyState==='open') return;
+  if (V.connecting) return V.connecting;
+  V.connecting = (async()=>{
+    vState('connecting','');
+    const r=await fetch('/api/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});
+    const d=await r.json().catch(()=>({})); if (!r.ok) throw new Error(d.error||'The voice agent is not available.');
+    const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const pc=new RTCPeerConnection(); V.pc=pc;
+    V.audio=V.audio||Object.assign(document.createElement('audio'),{autoplay:true});
+    pc.ontrack=e=>{ V.audio.srcObject=e.streams[0]; };
+    V.track=mic.getAudioTracks()[0]; V.track.enabled=false; pc.addTrack(V.track, mic);
+    const dc=pc.createDataChannel('oai-events'); V.dc=dc;
+    dc.onmessage=e=>{ try{ onVoiceEvent(JSON.parse(e.data)); }catch(_){} };
+    dc.onclose=()=>voiceDisconnect();
+    const opened=new Promise((res,rej)=>{ dc.onopen=res; setTimeout(()=>rej(new Error('Voice connection timed out.')),15000); });
+    await pc.setLocalDescription(await pc.createOffer());
+    const ans=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:pc.localDescription.sdp,headers:{Authorization:`Bearer ${d.clientSecret}`,'Content-Type':'application/sdp'}});
+    if (!ans.ok) throw new Error('Could not connect to the voice service.');
+    await pc.setRemoteDescription({type:'answer', sdp:await ans.text()});
+    pc.onconnectionstatechange=()=>{ if (['failed','closed'].includes(pc.connectionState)) voiceDisconnect(); };
+    await opened;
+    vSend({type:'session.update', session:{type:'realtime', tool_choice:'auto',
+      tools:VOICE_TOOLS.map(t=>({type:'function', name:t.name, description:t.description, parameters:t.parameters}))}});
+    log('You (voice)','Voice agent connected.');
+    vState('ready',''); vTouch();
+  })().catch(e=>{ voiceDisconnect(); vState('error', e.name==='NotAllowedError'?'Microphone access was blocked. Allow it in the browser to talk.':e.message); throw e; })
+    .finally(()=>{ V.connecting=null; });
+  return V.connecting;
+}
+function voiceDisconnect(){
+  clearTimeout(V.idle);
+  try{ V.dc&&V.dc.close(); }catch(_){} try{ V.pc&&V.pc.close(); }catch(_){} try{ V.track&&V.track.stop(); }catch(_){}
+  V.pc=V.dc=V.track=null; V.holding=false;
+  if (V.state!=='error') vState('idle');
+}
+
+async function pttDown(){
+  if (V.holding) return;
+  if (!ME.voice_enabled){ toast('The voice agent is not set up on this server yet.', true); return; }
+  V.holding=true; V.pressAt=Date.now(); V.err='';
+  try{ await voiceConnect(); }catch(e){ V.holding=false; return; }
+  if (!V.holding) return; // released while connecting
+  if (V.state==='speaking'||V.state==='thinking'){ vSend({type:'response.cancel'}); vSend({type:'output_audio_buffer.clear'}); }
+  vSend({type:'input_audio_buffer.clear'});
+  V.track.enabled=true; V.you=''; vState('listening'); vTouch();
+}
+function pttUp(){
+  if (!V.holding) return; V.holding=false;
+  if (!V.track || V.state!=='listening') return;
+  const short = Date.now()-V.pressAt < 350;
+  setTimeout(()=>{ // keep the mic open a moment so the last word is not cut off
+    if (V.track) V.track.enabled=false;
+    if (short){ vSend({type:'input_audio_buffer.clear'}); vState('ready'); return; }
+    vSend({type:'input_audio_buffer.commit'}); vSend({type:'response.create'});
+    V.agentBuf=''; vState('thinking');
+  }, 250);
+}
+
+async function onVoiceEvent(e){
+  vTouch();
+  switch(e.type){
+    case 'conversation.item.input_audio_transcription.completed': V.you=String(e.transcript||'').trim(); voiceUI(); break;
+    case 'response.output_audio_transcript.delta': case 'response.audio_transcript.delta': V.agentBuf+=e.delta||''; V.agent=V.agentBuf; voiceUI(); break;
+    case 'output_audio_buffer.started': if (!V.holding) vState('speaking'); break;
+    case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared': if (V.state==='speaking') vState('ready'); break;
+    case 'response.done': {
+      const calls=((e.response&&e.response.output)||[]).filter(o=>o.type==='function_call');
+      if (calls.length){
+        vState('working');
+        for (const c of calls){
+          let args={}; try{ args=JSON.parse(c.arguments||'{}'); }catch(_){}
+          const out=await runVoiceTool(c.name, args);
+          vSend({type:'conversation.item.create', item:{type:'function_call_output', call_id:c.call_id, output:JSON.stringify(out)}});
+        }
+        V.agentBuf=''; vSend({type:'response.create'}); vState('thinking');
+      } else if (V.state==='thinking'||V.state==='working') vState(e.response&&e.response.status==='cancelled'?'ready':'speaking');
+      break;
+    }
+    case 'error': {
+      const code=e.error&&e.error.code;
+      if (['response_cancel_not_active','input_audio_buffer_commit_empty'].includes(code)){ if (V.state==='thinking') vState('ready'); break; }
+      vState('ready', (e.error&&e.error.message)||'Voice error.'); break;
+    }
+  }
+}
+
+function voiceUI(){
+  const el=$('#voice'); if (!el) return;
+  el.classList.toggle('lifted', !$('#draftbar').hidden);
+  const LBL={idle:'Hold to talk', ready:'Hold to talk', connecting:'Connecting…', listening:'Listening… release to send', thinking:'Thinking…', working:'Working in the studio…', speaking:'Speaking · hold to interrupt', error:'Hold to talk'};
+  const btn=$('#voiceBtn');
+  btn.className='voice-btn s-'+V.state; btn.setAttribute('aria-pressed', V.state==='listening'?'true':'false');
+  btn.title = ME.voice_enabled ? 'Hold to talk (or hold the space bar)' : 'Voice agent not set up on this server';
+  $('#voiceLbl').textContent = ME.voice_enabled ? LBL[V.state] : 'Voice off';
+  const log=$('#voiceLog'), show = V.you||V.agent||V.err;
+  log.hidden=!show;
+  log.innerHTML = (V.you?`<div><span class="who">You</span>${esc(V.you)}</div>`:'')+(V.agent?`<div><span class="who">Studio</span>${esc(V.agent)}</div>`:'')+(V.err?`<div class="verr">${esc(V.err)}</div>`:'');
+}
+
+(function mountVoice(){
+  const el=document.createElement('div'); el.id='voice'; el.className='voice';
+  el.innerHTML=`<div class="voice-log" id="voiceLog" hidden aria-live="polite"></div>
+    <button class="voice-btn" id="voiceBtn" type="button" aria-label="Voice agent: hold to talk"><span class="mic" aria-hidden="true"></span><span id="voiceLbl">Hold to talk</span></button>`;
+  document.body.appendChild(el);
+  const btn=el.querySelector('#voiceBtn');
+  btn.addEventListener('pointerdown', e=>{ e.preventDefault(); btn.setPointerCapture&&btn.setPointerCapture(e.pointerId); pttDown(); });
+  ['pointerup','pointercancel'].forEach(t=>btn.addEventListener(t, pttUp));
+  btn.addEventListener('keydown', e=>{ if ((e.key===' '||e.key==='Enter') && !e.repeat){ e.preventDefault(); e.stopPropagation(); pttDown(); } });
+  btn.addEventListener('keyup', e=>{ if (e.key===' '||e.key==='Enter'){ e.preventDefault(); e.stopPropagation(); pttUp(); } });
+  const typing = t => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName));
+  window.addEventListener('keydown', e=>{ if (e.code==='Space' && !e.repeat && !typing(e.target)){ e.preventDefault(); pttDown(); } });
+  window.addEventListener('keyup', e=>{ if (e.code==='Space' && !typing(e.target)){ e.preventDefault(); pttUp(); } });
+  window.addEventListener('blur', pttUp);
+  voiceUI();
+})();
 
 /* routing */
 function route(){

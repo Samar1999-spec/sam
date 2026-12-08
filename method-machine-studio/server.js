@@ -14,6 +14,10 @@ const config = {
   stripePriceId: env.STRIPE_PRICE_ID,
   stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
   trustProxy: env.TRUST_PROXY !== 'false',
+  openaiApiKey: env.OPENAI_API_KEY || '',
+  realtimeModel: env.OPENAI_REALTIME_MODEL || 'gpt-realtime',
+  realtimeVoice: env.OPENAI_REALTIME_VOICE || 'marin',
+  voiceSessionsPerHour: Number(env.VOICE_SESSIONS_PER_HOUR) || 20,
 };
 
 const db = openDb(env.DATABASE_PATH || './data/mms.db');

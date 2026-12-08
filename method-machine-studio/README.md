@@ -67,13 +67,24 @@ Any host that runs Node 22 or Docker and has a persistent disk works (Render, Ra
 
 Going live: repeat steps 1 and 5 in Stripe's **Live mode** and swap in the live keys, price ID and webhook secret.
 
+## Voice agent
+
+A push-to-talk voice operator runs the whole studio. Hold the mic button in the bottom-right corner of `/app` (or hold the space bar), talk, and release.
+
+- **Voice:** OpenAI Realtime over WebRTC, straight from the browser. The server only hands out a 10-minute client secret (`POST /api/voice/session`) to signed-in accounts with an active subscription, so `OPENAI_API_KEY` never reaches the browser. Limited to `VOICE_SESSIONS_PER_HOUR` per account.
+- **Tools (20):** status, schedule, budget, scene and consent lookups; navigate; run and stop agents; approve and reject proposals; move scenes; set contingency and day rates; commit or discard drafts; request a digital replica; load and break down a package; send a breakdown for approval.
+- **Full control:** approvals and commits happen as soon as you ask. The same rules as the buttons still apply: no replica without valid consent, no approvals while a draft is open, a reason is required to reject. Revoking consent and entering consent records are not available by voice. Every voice action is in the decision log as "You (voice)".
+- **Talking over it:** pressing while it speaks cuts it off and starts a new turn.
+
+Setup: set `OPENAI_API_KEY` (and optionally `OPENAI_REALTIME_MODEL`, default `gpt-realtime`, and `OPENAI_REALTIME_VOICE`, default `marin`). Without a key the mic shows "Voice off". The microphone needs https (or localhost).
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-Covers signup and login, session and CSRF protection, rate limiting, checkout, webhook signature checks, activation, failed payments, out-of-order and duplicate webhooks, and cancellation. No network access needed.
+Covers the voice session endpoint, signup and login, session and CSRF protection, rate limiting, checkout, webhook signature checks, activation, failed payments, out-of-order and duplicate webhooks, and cancellation. No network access needed.
 
 ## Not included yet
 

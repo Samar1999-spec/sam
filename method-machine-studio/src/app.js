@@ -7,6 +7,7 @@ import {
   parseCookies, validateCredentials, rateLimiter,
 } from './auth.js';
 import { isActive, handleStripeEvent } from './billing.js';
+import { createRealtimeSession } from './voice.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
@@ -15,7 +16,7 @@ const PUBLIC = join(ROOT, 'public');
  * Builds the HTTP app. Everything external is passed in so tests can run without network access.
  * @param {{db: ReturnType<import('./db.js').openDb>, stripe: import('stripe').Stripe, config: object, logger?: Console}} deps
  */
-export function createApp({ db, stripe, config, logger = console }) {
+export function createApp({ db, stripe, config, logger = console, voice = { createSession: createRealtimeSession } }) {
   const app = express();
   const appTemplate = readFileSync(join(ROOT, 'views', 'app.html'), 'utf8');
   const appOrigin = new URL(config.appUrl).origin;
@@ -96,6 +97,7 @@ export function createApp({ db, stripe, config, logger = console }) {
     current_period_end: u.current_period_end,
     cancel_at_period_end: !!u.cancel_at_period_end,
     has_billing: !!u.stripe_customer_id,
+    voice_enabled: !!config.openaiApiKey,
   });
 
   /* ---------- accounts ---------- */
@@ -163,6 +165,27 @@ export function createApp({ db, stripe, config, logger = console }) {
     } catch (err) {
       logger.error(`[portal] user ${req.user.id}: ${err.message}`);
       res.status(502).json({ error: 'Could not open billing. Try again in a moment.' });
+    }
+  });
+
+  /* ---------- voice agent ---------- */
+  const voiceHits = new Map(); // userId -> timestamps of sessions in the last hour
+  const voiceLimit = config.voiceSessionsPerHour ?? 20;
+  app.post('/api/voice/session', requireUser, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!isActive(req.user)) return res.status(402).json({ error: 'An active subscription is needed for the voice agent.' });
+    if (!config.openaiApiKey) return res.status(503).json({ error: 'The voice agent is not set up on this server yet.' });
+    const now = Date.now();
+    const recent = (voiceHits.get(req.user.id) || []).filter((t) => t > now - 3600e3);
+    if (recent.length >= voiceLimit) return res.status(429).json({ error: 'Voice limit reached for this hour. Try again later.' });
+    recent.push(now); voiceHits.set(req.user.id, recent);
+    try {
+      const s = await voice.createSession({ apiKey: config.openaiApiKey, model: config.realtimeModel, voice: config.realtimeVoice });
+      logger.info(`[voice] session for user ${req.user.id} (${s.model})`);
+      res.json(s);
+    } catch (err) {
+      logger.error(`[voice] user ${req.user.id}: ${err.message}`);
+      res.status(502).json({ error: 'Could not start the voice agent. Try again in a moment.' });
     }
   });
 
