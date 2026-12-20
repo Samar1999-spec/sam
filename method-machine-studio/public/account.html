@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account · Method Machine Studio</title><link rel="stylesheet" href="/site.css"></head>
+<body>
+<nav class="nav"><a class="brand" href="/">METHOD MACHINE STUDIO</a><span class="spacer"></span><button class="btn" id="logout">Log out</button></nav>
+<main class="wrap" style="max-width:640px">
+  <div id="notice"></div>
+  <div class="card" id="card"><p style="color:var(--muted)">Loading your account…</p></div>
+</main>
+<script type="module">
+import { api } from '/site.js';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const date = (t) => t ? new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+const LABEL = { none: ['No subscription', ''], active: ['Active', 'ok'], trialing: ['Trial', 'ok'], past_due: ['Payment failed', 'bad'],
+  unpaid: ['Unpaid', 'bad'], canceled: ['Cancelled', 'warn'], incomplete: ['Payment incomplete', 'warn'], incomplete_expired: ['Checkout expired', 'warn'], paused: ['Paused', 'warn'] };
+
+function render(u) {
+  const [label, cls] = LABEL[u.subscription_status] || [u.subscription_status, ''];
+  const renew = u.active ? (u.cancel_at_period_end ? `Ends ${date(u.current_period_end)}` : `Renews ${date(u.current_period_end)} · $99`) : '—';
+  $('#card').innerHTML = `
+    <div class="row"><h1 style="font-size:28px;margin:0">Your account</h1><span class="spacer"></span><span class="pill ${cls}"><span class="dot"></span>${esc(label)}</span></div>
+    <dl class="kv"><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Plan</dt><dd>Studio · $99/month</dd><dt>Billing</dt><dd>${esc(renew)}</dd></dl>
+    ${u.active
+      ? `<div class="row"><a class="btn primary" href="/app">Open the studio</a>${u.has_billing ? '<button class="btn" id="portal">Manage billing</button>' : ''}</div>
+         <p class="fine">Update your card, download invoices or cancel in Stripe's billing portal.</p>`
+      : `<p style="color:var(--muted);margin:0 0 14px">${u.subscription_status === 'past_due' || u.subscription_status === 'unpaid'
+            ? 'Your last payment did not go through. Update your card to get back into the studio.'
+            : 'Start the Studio plan to open Method Machine Studio.'}</p>
+         <div class="row">${(u.subscription_status === 'past_due' || u.subscription_status === 'unpaid') && u.has_billing
+            ? '<button class="btn primary" id="portal">Update payment method</button>'
+            : '<button class="btn primary" id="checkout">Start subscription · $99/month</button>'}</div>
+         <p class="fine">You'll go to Stripe's secure checkout. Cancel anytime.</p>`}`;
+  $('#checkout')?.addEventListener('click', (e) => go(e.target, '/api/billing/checkout'));
+  $('#portal')?.addEventListener('click', (e) => go(e.target, '/api/billing/portal'));
+}
+async function go(btn, endpoint) {
+  btn.disabled = true;
+  try { const { url } = await api(endpoint, {}); location.href = url; }
+  catch (e) { if (e.data?.url) { location.href = e.data.url; return; } notice(e.message, true); btn.disabled = false; }
+}
+function notice(msg, bad) { $('#notice').innerHTML = `<div class="notice ${bad ? 'bad' : ''}" role="status">${esc(msg)}</div>`; }
+
+async function load() {
+  try { return (await api('/api/me')).user; }
+  catch (e) { if (e.status === 401) location.href = '/login'; throw e; }
+}
+
+const params = new URLSearchParams(location.search);
+let user = await load();
+render(user);
+if (params.get('checkout') === 'cancelled') notice('Checkout cancelled. You have not been charged.');
+if (params.get('checkout') === 'success' && !user.active) {
+  // Stripe confirms the payment to the server by webhook, usually within a few seconds.
+  notice('Payment received. Activating your subscription…');
+  for (let i = 0; i < 15 && !user.active; i++) { await new Promise((r) => setTimeout(r, 2000)); user = await load(); }
+  if (user.active) { notice('Your subscription is active. Opening the studio…'); setTimeout(() => (location.href = '/app'), 1200); }
+  else notice('Still waiting for Stripe to confirm. Refresh this page in a minute. If it stays like this, contact support.', true);
+  render(user);
+}
+history.replaceState(null, '', '/account');
+$('#logout').addEventListener('click', async () => { await api('/api/logout', {}).catch(() => {}); location.href = '/'; });
+</script>
+</body></html>
