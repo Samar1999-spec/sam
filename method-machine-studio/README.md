@@ -71,10 +71,24 @@ Going live: repeat steps 1 and 5 in Stripe's **Live mode** and swap in the live 
 
 A push-to-talk voice operator runs the whole studio. Hold the mic button in the bottom-right corner of `/app` (or hold the space bar), talk, and release.
 
-- **Voice:** OpenAI Realtime over WebRTC, straight from the browser. The server only hands out a 10-minute client secret (`POST /api/voice/session`) to signed-in accounts with an active subscription, so `OPENAI_API_KEY` never reaches the browser. Limited to `VOICE_SESSIONS_PER_HOUR` per account.
+- **Voice:** OpenAI Realtime over WebRTC. The browser sends its connection offer to this server (`POST /api/voice/call`), which opens the call with OpenAI using `OPENAI_API_KEY` and returns OpenAI's answer. The key never reaches the browser, and the server knows every call it has to meter. Only signed-in accounts with an active subscription can connect. One call per account at a time, and at most `VOICE_SESSIONS_PER_HOUR` new calls per hour.
 - **Tools (20):** status, schedule, budget, scene and consent lookups; navigate; run and stop agents; approve and reject proposals; move scenes; set contingency and day rates; commit or discard drafts; request a digital replica; load and break down a package; send a breakdown for approval.
 - **Full control:** approvals and commits happen as soon as you ask. The same rules as the buttons still apply: no replica without valid consent, no approvals while a draft is open, a reason is required to reject. Revoking consent and entering consent records are not available by voice. Every voice action is in the decision log as "You (voice)".
 - **Talking over it:** pressing while it speaks cuts it off and starts a new turn.
+
+### Voice minutes
+
+Each account gets `VOICE_MINUTES_PER_MONTH` minutes (default 120). Usage resets on the 1st of each month, UTC.
+
+- **What counts:** time connected to the voice agent, from connect to hang-up, as measured by the server. The browser never reports its own usage.
+- **How it is measured:** the browser checks in every 20 seconds (`/api/voice/heartbeat`). A call that stops checking in for 60 seconds (closed tab, lost network) is hung up and charged only up to its last check-in. After a restart, calls left open are closed the same way.
+- **The cap:** a sweeper runs every 5 seconds and hangs up calls on OpenAI's side once the account is out of minutes, so a call can run a few seconds past the cap at most. New calls are refused with a message saying when minutes reset.
+- **Keeping it low:** the mic disconnects after a minute without talking, and reconnects on the next press.
+- **Where people see it:** minutes left on the mic button, and a "Voice agent minutes" card in Plan & Billing.
+
+At about $0.06 to $0.25 per minute of Realtime audio, 120 minutes costs roughly $7 to $30 per account per month. Check current OpenAI pricing, then set the cap so it fits inside the $99 plan.
+
+Before launch, try one real call with your key. The `/v1/realtime/calls` request (offer as multipart form, call id from the `Location` header) and the hang-up endpoint are covered by tests with a fake, but have not been run against OpenAI yet.
 
 Setup: set `OPENAI_API_KEY` (and optionally `OPENAI_REALTIME_MODEL`, default `gpt-realtime`, and `OPENAI_REALTIME_VOICE`, default `marin`). Without a key the mic shows "Voice off". The microphone needs https (or localhost).
 
@@ -84,7 +98,7 @@ Setup: set `OPENAI_API_KEY` (and optionally `OPENAI_REALTIME_MODEL`, default `gp
 npm test
 ```
 
-Covers the voice session endpoint, signup and login, session and CSRF protection, rate limiting, checkout, webhook signature checks, activation, failed payments, out-of-order and duplicate webhooks, and cancellation. No network access needed.
+Covers voice calls and minute metering (charging, the monthly cap, stale calls, monthly reset, restarts), signup and login, session and CSRF protection, rate limiting, checkout, webhook signature checks, activation, failed payments, out-of-order and duplicate webhooks, and cancellation. No network access needed.
 
 ## Not included yet
 

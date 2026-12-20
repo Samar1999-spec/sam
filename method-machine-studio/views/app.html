@@ -320,6 +320,7 @@ table.mini td:last-child{color:var(--muted)}
 .voice-btn.s-listening .mic::before{background:var(--accent)} .voice-btn.s-listening .mic::after{border-color:var(--accent)}
 .voice-btn.s-thinking .mic,.voice-btn.s-working .mic,.voice-btn.s-connecting .mic{animation:vblink 1s ease-in-out infinite}
 .voice-btn.s-speaking .mic{background:var(--ok)}
+.voice-btn.low{border-color:rgba(214,168,92,.7)}
 @keyframes vpulse{to{box-shadow:0 0 0 12px rgba(4,16,39,0)}}
 @keyframes vblink{50%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.voice-btn .mic{animation:none!important}}
@@ -1561,6 +1562,18 @@ function renderDraftBar(){
 }
 
 
+function voiceUsageCard(){
+  const u=ME.voice, cap=Math.round(u.cap_seconds/60), used=Math.min(cap, Math.ceil(u.used_seconds/60)), pct=cap?Math.min(100,u.used_seconds/u.cap_seconds*100):100;
+  return `<section class="card span-12"><div class="card-h"><h2>Voice agent minutes</h2>${u.remaining_seconds<=0?'<span class="pill bad">Used up</span>':pct>=80?'<span class="pill warn">Running low</span>':''}</div>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><div class="eyebrow">Used this month</div><div class="big">${used} min</div></div>
+      <div class="kpi"><div class="eyebrow">Included</div><div class="big dim">${cap} min</div></div>
+      <div class="kpi"><div class="eyebrow">Left</div><div class="big">${Math.floor(u.remaining_seconds/60)} min</div></div>
+      <div class="kpi"><div class="eyebrow">Resets</div><div class="big" style="font-size:16px">${fmtDate(u.resets_at/1000)}</div></div>
+    </div>
+    <div class="bar-track" style="height:8px"><div class="bar-a" style="top:0;bottom:0;width:${pct}%;${pct>=100?'background:var(--bad)':pct>=80?'background:var(--warn)':''}"></div></div>
+    <p class="dim" style="font-size:12px;margin:10px 0 0">Time connected to the voice agent counts, measured by the server. It disconnects after a minute without talking, so idle time costs little.</p></section>`;
+}
 function vBilling(){
   const used=S.agents.reduce((a,x)=>a+x.cost,0), pct=Math.min(100, used/PLAN.agentAllowance*100);
   const renew = ME.cancel_at_period_end ? `Ends ${fmtDate(ME.current_period_end)}` : `Renews ${fmtDate(ME.current_period_end)}`;
@@ -1588,6 +1601,7 @@ function vBilling(){
       <div class="bar-track" style="height:8px"><div class="bar-a" style="top:0;bottom:0;width:${pct}%"></div></div>
       <p class="dim" style="font-size:12px;margin:10px 0 0">Usage figures on this demo project are sample data.</p>
     </section>
+    ${ME.voice_enabled&&ME.voice?voiceUsageCard():''}
   </div>`;
 }
 
@@ -2305,21 +2319,24 @@ async function runVoiceTool(name, args){
     return out;
   }catch(e){ return fail(String(e&&e.message||e)); }
 }
-window.__mmsVoice = { tools: VOICE_TOOLS.map(t=>t.name), run: runVoiceTool }; // for testing and debugging
+window.__mmsVoice = { tools: VOICE_TOOLS.map(t=>t.name), run: runVoiceTool, call: ()=>({callId:V.callId, state:V.state, err:V.err}), heartbeat: ()=>voiceHeartbeat(), usage: ()=>ME.voice }; // for testing and debugging
 
 /* Realtime connection */
-const V = {pc:null, dc:null, track:null, audio:null, state:'idle', you:'', agent:'', agentBuf:'', err:'', pressAt:0, holding:false, connecting:null, idle:null};
+const V = {pc:null, dc:null, track:null, audio:null, state:'idle', you:'', agent:'', agentBuf:'', err:'', pressAt:0, holding:false, connecting:null, idle:null, callId:null, hb:null};
+const VOICE_IDLE_MS = 60e3; // connected time counts toward the monthly minutes, so idle calls close after a minute
+const minsLeft = () => ME.voice ? Math.floor(ME.voice.remaining_seconds/60) : null;
+function setVoiceUsage(u){ if (u){ ME.voice=u; if (S.ui.screen==='billing') render(); } }
+function capText(u){ u=u||ME.voice||{}; return `You've used all ${Math.round((u.cap_seconds||0)/60)} voice minutes for this month. They reset on ${new Date(u.resets_at||Date.now()).toISOString().slice(0,10)}.`; }
+async function voicePost(path, body, keepalive){ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),credentials:'same-origin',keepalive:!!keepalive}); const d=await r.json().catch(()=>({})); if(!r.ok){ const e=new Error(d.error||'The voice agent is not available.'); e.data=d; throw e; } return d; }
 function vSend(ev){ if (V.dc && V.dc.readyState==='open') V.dc.send(JSON.stringify(ev)); }
 function vState(s, err){ V.state=s; if (err!==undefined) V.err=err; voiceUI(); }
-function vTouch(){ clearTimeout(V.idle); V.idle=setTimeout(voiceDisconnect, 5*60e3); }
+function vTouch(){ clearTimeout(V.idle); V.idle=setTimeout(()=>{ if (!V.holding && V.state!=='working' && V.state!=='thinking') voiceDisconnect(); else vTouch(); }, VOICE_IDLE_MS); }
 
 async function voiceConnect(){
   if (V.dc && V.dc.readyState==='open') return;
   if (V.connecting) return V.connecting;
   V.connecting = (async()=>{
     vState('connecting','');
-    const r=await fetch('/api/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});
-    const d=await r.json().catch(()=>({})); if (!r.ok) throw new Error(d.error||'The voice agent is not available.');
     const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const pc=new RTCPeerConnection(); V.pc=pc;
     V.audio=V.audio||Object.assign(document.createElement('audio'),{autoplay:true});
@@ -2330,9 +2347,10 @@ async function voiceConnect(){
     dc.onclose=()=>voiceDisconnect();
     const opened=new Promise((res,rej)=>{ dc.onopen=res; setTimeout(()=>rej(new Error('Voice connection timed out.')),15000); });
     await pc.setLocalDescription(await pc.createOffer());
-    const ans=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:pc.localDescription.sdp,headers:{Authorization:`Bearer ${d.clientSecret}`,'Content-Type':'application/sdp'}});
-    if (!ans.ok) throw new Error('Could not connect to the voice service.');
-    await pc.setRemoteDescription({type:'answer', sdp:await ans.text()});
+    let d; try{ d=await voicePost('/api/voice/call',{sdp:pc.localDescription.sdp}); }catch(e){ if (e.data&&e.data.usage) setVoiceUsage(e.data.usage); throw e; }
+    V.callId=d.callId; setVoiceUsage(d.usage);
+    V.hb=setInterval(voiceHeartbeat, (d.heartbeat_seconds||20)*1000);
+    await pc.setRemoteDescription({type:'answer', sdp:d.sdp});
     pc.onconnectionstatechange=()=>{ if (['failed','closed'].includes(pc.connectionState)) voiceDisconnect(); };
     await opened;
     vSend({type:'session.update', session:{type:'realtime', tool_choice:'auto',
@@ -2343,8 +2361,17 @@ async function voiceConnect(){
     .finally(()=>{ V.connecting=null; });
   return V.connecting;
 }
+async function voiceHeartbeat(){
+  if (!V.callId) return;
+  try{
+    const r=await voicePost('/api/voice/heartbeat',{callId:V.callId}); setVoiceUsage(r.usage);
+    if (r.ended){ V.callId=null; voiceDisconnect(); if (r.reason==='cap') vState('error', r.message||capText(r.usage)); }
+    else voiceUI();
+  }catch(_){}
+}
 function voiceDisconnect(){
-  clearTimeout(V.idle);
+  clearTimeout(V.idle); clearInterval(V.hb); V.hb=null;
+  if (V.callId){ const id=V.callId; V.callId=null; voicePost('/api/voice/end',{callId:id},true).then(r=>setVoiceUsage(r.usage)).catch(()=>{}); }
   try{ V.dc&&V.dc.close(); }catch(_){} try{ V.pc&&V.pc.close(); }catch(_){} try{ V.track&&V.track.stop(); }catch(_){}
   V.pc=V.dc=V.track=null; V.holding=false;
   if (V.state!=='error') vState('idle');
@@ -2353,6 +2380,7 @@ function voiceDisconnect(){
 async function pttDown(){
   if (V.holding) return;
   if (!ME.voice_enabled){ toast('The voice agent is not set up on this server yet.', true); return; }
+  if (ME.voice && ME.voice.remaining_seconds<=0 && !V.callId){ vState('error', capText()); return; }
   V.holding=true; V.pressAt=Date.now(); V.err='';
   try{ await voiceConnect(); }catch(e){ V.holding=false; return; }
   if (!V.holding) return; // released while connecting
@@ -2407,7 +2435,10 @@ function voiceUI(){
   const btn=$('#voiceBtn');
   btn.className='voice-btn s-'+V.state; btn.setAttribute('aria-pressed', V.state==='listening'?'true':'false');
   btn.title = ME.voice_enabled ? 'Hold to talk (or hold the space bar)' : 'Voice agent not set up on this server';
-  $('#voiceLbl').textContent = ME.voice_enabled ? LBL[V.state] : 'Voice off';
+  const left=minsLeft(), low = left!==null && left<=10;
+  $('#voiceLbl').textContent = !ME.voice_enabled ? 'Voice off' : (left===0 && !V.callId) ? 'No voice minutes left' :
+    LBL[V.state] + ((V.state==='idle'||V.state==='ready'||V.state==='error') && left!==null ? ` · ${left} min left` : '');
+  btn.classList.toggle('low', low);
   const log=$('#voiceLog'), show = V.you||V.agent||V.err;
   log.hidden=!show;
   log.innerHTML = (V.you?`<div><span class="who">You</span>${esc(V.you)}</div>`:'')+(V.agent?`<div><span class="who">Studio</span>${esc(V.agent)}</div>`:'')+(V.err?`<div class="verr">${esc(V.err)}</div>`:'');
@@ -2427,6 +2458,7 @@ function voiceUI(){
   window.addEventListener('keydown', e=>{ if (e.code==='Space' && !e.repeat && !typing(e.target)){ e.preventDefault(); pttDown(); } });
   window.addEventListener('keyup', e=>{ if (e.code==='Space' && !typing(e.target)){ e.preventDefault(); pttUp(); } });
   window.addEventListener('blur', pttUp);
+  window.addEventListener('pagehide', ()=>{ if (V.callId) voiceDisconnect(); });
   voiceUI();
 })();
 

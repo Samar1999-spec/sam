@@ -7,7 +7,7 @@ import {
   parseCookies, validateCredentials, rateLimiter,
 } from './auth.js';
 import { isActive, handleStripeEvent } from './billing.js';
-import { createRealtimeSession } from './voice.js';
+import { openaiRealtime, voiceMeter, sessionConfig, HEARTBEAT_SECONDS } from './voice.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
@@ -16,7 +16,9 @@ const PUBLIC = join(ROOT, 'public');
  * Builds the HTTP app. Everything external is passed in so tests can run without network access.
  * @param {{db: ReturnType<import('./db.js').openDb>, stripe: import('stripe').Stripe, config: object, logger?: Console}} deps
  */
-export function createApp({ db, stripe, config, logger = console, voice = { createSession: createRealtimeSession } }) {
+export function createApp({ db, stripe, config, logger = console, realtime }) {
+  realtime = realtime || openaiRealtime({ apiKey: config.openaiApiKey });
+  const meter = voiceMeter({ db, capSeconds: Math.round((config.voiceMinutesPerMonth ?? 120) * 60), now: config.now });
   const app = express();
   const appTemplate = readFileSync(join(ROOT, 'views', 'app.html'), 'utf8');
   const appOrigin = new URL(config.appUrl).origin;
@@ -58,7 +60,7 @@ export function createApp({ db, stripe, config, logger = console, voice = { crea
     }
   });
 
-  app.use(express.json({ limit: '20kb' }));
+  app.use(express.json({ limit: '64kb' }));
 
   /* ---------- sessions ---------- */
   app.use((req, res, next) => {
@@ -98,6 +100,7 @@ export function createApp({ db, stripe, config, logger = console, voice = { crea
     cancel_at_period_end: !!u.cancel_at_period_end,
     has_billing: !!u.stripe_customer_id,
     voice_enabled: !!config.openaiApiKey,
+    voice: meter.usage(u.id),
   });
 
   /* ---------- accounts ---------- */
@@ -169,24 +172,63 @@ export function createApp({ db, stripe, config, logger = console, voice = { crea
   });
 
   /* ---------- voice agent ---------- */
-  const voiceHits = new Map(); // userId -> timestamps of sessions in the last hour
+  const voiceHits = new Map(); // userId -> timestamps of calls started in the last hour
   const voiceLimit = config.voiceSessionsPerHour ?? 20;
-  app.post('/api/voice/session', requireUser, async (req, res) => {
+  const capMessage = (u) => `You've used all ${Math.round(u.cap_seconds / 60)} voice minutes for this month. They reset on ${new Date(u.resets_at).toISOString().slice(0, 10)}.`;
+
+  async function hangup(callId, reason) {
+    const c = meter.end(callId, reason);
+    try { await realtime.hangup(callId); } catch (err) { logger.warn(`[voice] hangup ${callId}: ${err.message}`); }
+    if (c) logger.info(`[voice] call ${callId} ended (${reason}), ${c.seconds}s charged to user ${c.user_id}`);
+  }
+  /** Hangs up calls that stopped checking in or ran out of minutes. Runs on a timer in server.js. */
+  async function sweep() { for (const { call, reason } of meter.due()) await hangup(call.id, reason); }
+  app.locals.voiceSweep = sweep;
+  // Calls still open from before a restart can't be tracked any more: close them at their last check-in.
+  for (const c of meter.allOpen()) hangup(c.id, 'restart');
+
+  app.post('/api/voice/call', requireUser, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    if (!isActive(req.user)) return res.status(402).json({ error: 'An active subscription is needed for the voice agent.' });
+    const user = req.user;
+    if (!isActive(user)) return res.status(402).json({ error: 'An active subscription is needed for the voice agent.' });
     if (!config.openaiApiKey) return res.status(503).json({ error: 'The voice agent is not set up on this server yet.' });
+    const sdp = String(req.body?.sdp || '');
+    if (!sdp.startsWith('v=') || sdp.length > 60000) return res.status(400).json({ error: 'Invalid voice connection offer.' });
+    // One call at a time per account.
+    for (const c of meter.openCalls(user.id)) await hangup(c.id, 'replaced');
+    const usage = meter.usage(user.id);
+    if (usage.remaining_seconds <= 0) return res.status(402).json({ error: capMessage(usage), code: 'voice_cap', usage });
     const now = Date.now();
-    const recent = (voiceHits.get(req.user.id) || []).filter((t) => t > now - 3600e3);
-    if (recent.length >= voiceLimit) return res.status(429).json({ error: 'Voice limit reached for this hour. Try again later.' });
-    recent.push(now); voiceHits.set(req.user.id, recent);
+    const recent = (voiceHits.get(user.id) || []).filter((t) => t > now - 3600e3);
+    if (recent.length >= voiceLimit) return res.status(429).json({ error: 'Too many voice connections this hour. Try again later.' });
+    recent.push(now); voiceHits.set(user.id, recent);
     try {
-      const s = await voice.createSession({ apiKey: config.openaiApiKey, model: config.realtimeModel, voice: config.realtimeVoice });
-      logger.info(`[voice] session for user ${req.user.id} (${s.model})`);
-      res.json(s);
+      const call = await realtime.createCall({ sdp, session: sessionConfig({ model: config.realtimeModel, voice: config.realtimeVoice }) });
+      meter.start(call.callId, user.id);
+      logger.info(`[voice] call ${call.callId} started for user ${user.id}, ${usage.remaining_seconds}s left`);
+      res.json({ sdp: call.sdp, callId: call.callId, heartbeat_seconds: HEARTBEAT_SECONDS, usage: meter.usage(user.id) });
     } catch (err) {
-      logger.error(`[voice] user ${req.user.id}: ${err.message}`);
+      logger.error(`[voice] user ${user.id}: ${err.message}`);
       res.status(502).json({ error: 'Could not start the voice agent. Try again in a moment.' });
     }
+  });
+
+  app.post('/api/voice/heartbeat', requireUser, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const callId = String(req.body?.callId || '');
+    const call = meter.touch(callId, req.user.id);
+    if (!call) return res.json({ ended: true, reason: 'unknown', usage: meter.usage(req.user.id) });
+    if (!isActive(req.user)) { await hangup(callId, 'inactive'); return res.json({ ended: true, reason: 'inactive', usage: meter.usage(req.user.id) }); }
+    const usage = meter.usage(req.user.id);
+    if (usage.remaining_seconds <= 0) { await hangup(callId, 'cap'); return res.json({ ended: true, reason: 'cap', message: capMessage(usage), usage: meter.usage(req.user.id) }); }
+    res.json({ ok: true, usage });
+  });
+
+  app.post('/api/voice/end', requireUser, async (req, res) => {
+    const callId = String(req.body?.callId || '');
+    const call = meter.get(callId);
+    if (call && call.user_id === req.user.id && !call.ended_at) await hangup(callId, 'user');
+    res.json({ ok: true, usage: meter.usage(req.user.id) });
   });
 
   /* ---------- pages ---------- */
